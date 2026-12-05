@@ -5,6 +5,7 @@ import { Link } from "react-router";
 import { EstimatedTime } from "~/components/estimated-time";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
+import { jobStatusBadgeClass } from "~/lib/job-status-style";
 import {
   type DeliveryJob,
   displayJobReference,
@@ -12,22 +13,6 @@ import {
 } from "~/lib/jobs";
 import { addressWithPostcode } from "~/lib/postcode";
 import { cn } from "~/lib/utils";
-
-function statusBadgeClass(status: string) {
-  switch (status) {
-    case "New":
-      return "border-bb-status-pending-border bg-bb-white text-bb-gray-700 dark:bg-bb-gray-700 dark:text-bb-gray-100";
-    case "Allocated":
-    case "Collected":
-      return "border-bb-status-active-border bg-bb-status-active-bg text-bb-status-active-text dark:bg-bb-navy-light/30 dark:text-blue-200";
-    case "Delivered":
-      return "bg-bb-success-light text-bb-success dark:bg-bb-success/20 dark:text-green-300";
-    case "Cancelled":
-      return "bg-bb-error-light text-bb-error dark:bg-bb-error/20 dark:text-red-300";
-    default:
-      return "border-bb-gray-200 bg-bb-white text-bb-gray-700 dark:bg-bb-gray-700 dark:text-bb-gray-100";
-  }
-}
 
 function LegSummary({ leg }: { leg: DeliveryJob }) {
   const waiting = waitingForLegMessage(leg);
@@ -92,7 +77,9 @@ export function JobLegsPanel({
                 >
                   {displayJobReference(leg)}
                 </Link>
-                <Badge className={cn("shrink-0", statusBadgeClass(leg.status))}>
+                <Badge
+                  className={cn("shrink-0", jobStatusBadgeClass(leg.status))}
+                >
                   {leg.status}
                 </Badge>
               </div>

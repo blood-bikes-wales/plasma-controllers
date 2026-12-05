@@ -5,18 +5,40 @@ import { apiFetch } from "~/lib/api-client";
  * follow the signed-in user across sessions and browsers, which is why they
  * are not kept in localStorage or sessionStorage.
  */
+export type JobListSort = "createdAt" | "updatedAt";
+
+export type JobListLayout = "list" | "cards";
+
 export type UserSettings = {
   /** List completed jobs older than 24 hours on the Completed tab too. */
   showCompletedJobs: boolean;
+  /** How GET /jobs/{scope} orders both Active and Completed lists. */
+  jobListSort: JobListSort;
+  /** How the Jobs board presents each job (full-width rows vs grid cards). */
+  jobListLayout: JobListLayout;
 };
 
 export const DEFAULT_USER_SETTINGS: UserSettings = {
   showCompletedJobs: false,
+  jobListSort: "createdAt",
+  jobListLayout: "list",
 };
+
+function parseJobListSort(value: unknown): JobListSort {
+  return value === "createdAt" || value === "updatedAt"
+    ? value
+    : DEFAULT_USER_SETTINGS.jobListSort;
+}
+
+function parseJobListLayout(value: unknown): JobListLayout {
+  return value === "list" || value === "cards"
+    ? value
+    : DEFAULT_USER_SETTINGS.jobListLayout;
+}
 
 /**
  * Read `settings` from a /me payload. An API that predates settings sends none
- * (and a user with no saved setting is false), so anything unexpected falls
+ * (and a user with no saved setting gets defaults), so anything unexpected falls
  * back to the defaults instead of crashing.
  */
 export function parseUserSettings(value: unknown): UserSettings {
@@ -24,13 +46,18 @@ export function parseUserSettings(value: unknown): UserSettings {
     return { ...DEFAULT_USER_SETTINGS };
   }
 
-  const { showCompletedJobs } = value as Record<string, unknown>;
+  const { showCompletedJobs, jobListSort, jobListLayout } = value as Record<
+    string,
+    unknown
+  >;
 
   return {
     showCompletedJobs:
       typeof showCompletedJobs === "boolean"
         ? showCompletedJobs
         : DEFAULT_USER_SETTINGS.showCompletedJobs,
+    jobListSort: parseJobListSort(jobListSort),
+    jobListLayout: parseJobListLayout(jobListLayout),
   };
 }
 
@@ -41,6 +68,30 @@ export async function saveShowCompletedJobs(
   const profile = await apiFetch<{ settings?: unknown }>("/me", {
     method: "PATCH",
     body: JSON.stringify({ showCompletedJobs }),
+  });
+
+  return parseUserSettings(profile?.settings);
+}
+
+/** PATCH /me with the preferred job list order. */
+export async function saveJobListSort(
+  jobListSort: JobListSort,
+): Promise<UserSettings> {
+  const profile = await apiFetch<{ settings?: unknown }>("/me", {
+    method: "PATCH",
+    body: JSON.stringify({ jobListSort }),
+  });
+
+  return parseUserSettings(profile?.settings);
+}
+
+/** PATCH /me with the preferred Jobs board layout. */
+export async function saveJobListLayout(
+  jobListLayout: JobListLayout,
+): Promise<UserSettings> {
+  const profile = await apiFetch<{ settings?: unknown }>("/me", {
+    method: "PATCH",
+    body: JSON.stringify({ jobListLayout }),
   });
 
   return parseUserSettings(profile?.settings);

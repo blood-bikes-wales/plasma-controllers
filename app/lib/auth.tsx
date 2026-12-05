@@ -18,7 +18,11 @@ import { clearAuthToken, getAuthToken, setAuthToken } from "~/lib/auth-token";
 import { postAuthPath } from "~/lib/capabilities";
 import { parseRoles, type Role } from "~/lib/roles";
 import {
+  type JobListLayout,
+  type JobListSort,
   parseUserSettings,
+  saveJobListLayout,
+  saveJobListSort,
   saveShowCompletedJobs,
   type UserSettings,
 } from "~/lib/user-settings";
@@ -49,6 +53,16 @@ type AuthContextValue = {
    * updates `user.settings`. Rejects (leaving `user` untouched) when the save fails.
    */
   setShowCompletedJobs: (show: boolean) => Promise<void>;
+  /**
+   * Saves the preferred job list order through PATCH /me and updates
+   * `user.settings` once accepted. Rejects (leaving `user` untouched) on failure.
+   */
+  setJobListSort: (sort: JobListSort) => Promise<void>;
+  /**
+   * Saves the preferred Jobs board layout through PATCH /me and updates
+   * `user.settings` once accepted. Rejects (leaving `user` untouched) on failure.
+   */
+  setJobListLayout: (layout: JobListLayout) => Promise<void>;
   setActiveRole: (role: Role) => void;
 };
 
@@ -185,6 +199,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser((current) => (current ? { ...current, settings } : current));
   }, []);
 
+  const setJobListSort = useCallback(async (sort: JobListSort) => {
+    const settings = await saveJobListSort(sort);
+    setUser((current) => (current ? { ...current, settings } : current));
+  }, []);
+
+  const setJobListLayout = useCallback(async (layout: JobListLayout) => {
+    const settings = await saveJobListLayout(layout);
+    setUser((current) => (current ? { ...current, settings } : current));
+  }, []);
+
   const destination = useMemo(
     () => postAuthPath(user?.roles ?? [], activeRole),
     [user, activeRole],
@@ -200,6 +224,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       logout,
       refreshUser,
       setShowCompletedJobs,
+      setJobListSort,
+      setJobListLayout,
       setActiveRole,
     }),
     [
@@ -211,6 +237,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       logout,
       refreshUser,
       setShowCompletedJobs,
+      setJobListSort,
+      setJobListLayout,
       setActiveRole,
     ],
   );

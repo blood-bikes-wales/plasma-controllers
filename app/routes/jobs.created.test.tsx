@@ -1,8 +1,9 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ReactElement } from "react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { clearActiveRole } from "~/lib/active-role";
+import { clearActiveRole, setActiveRole } from "~/lib/active-role";
 import { AuthProvider } from "~/lib/auth";
 import { clearAuthToken, setAuthToken } from "~/lib/auth-token";
 import type { DeliveryJob } from "~/lib/jobs";
@@ -14,31 +15,24 @@ import JobsPage from "./jobs";
 import JobsNewRoute from "./jobs-new";
 
 const created: { job: DeliveryJob } = { job: mockActiveJobs[0] };
-// Jobs the pretend API has stored: the mocked drawer adds the created job here, and the
+// Jobs the pretend API has stored: the mocked form adds the created job here, and the
 // board's next list request returns it, as the real API would.
 const stored: DeliveryJob[] = [];
 
-// The real drawer is covered by its own tests. Here it only reports a job as created,
+// The real form is covered by its own tests. Here it only reports a job as created,
 // so this file can check where the board sends the controller afterwards.
-vi.mock("~/components/new-job-drawer", () => ({
-  NewJobDrawer: ({
-    open,
-    onCreated,
-  }: {
-    open: boolean;
-    onCreated?: (job: DeliveryJob) => void;
-  }) =>
-    open ? (
-      <button
-        type="button"
-        onClick={() => {
-          stored.push(created.job);
-          onCreated?.(created.job);
-        }}
-      >
-        Pretend the job was created
-      </button>
-    ) : null,
+vi.mock("~/components/new-job-form", () => ({
+  NewJobForm: ({ onCreated }: { onCreated?: (job: DeliveryJob) => void }) => (
+    <button
+      type="button"
+      onClick={() => {
+        stored.push(created.job);
+        onCreated?.(created.job);
+      }}
+    >
+      Pretend the job was created
+    </button>
+  ),
 }));
 
 afterEach(() => {
@@ -48,8 +42,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+function withAuth(element: ReactElement) {
+  return <AuthProvider>{element}</AuthProvider>;
+}
+
 function renderBoard() {
   setAuthToken("test-google-id-token");
+  setActiveRole(Role.Controller);
   const base = stubJobsFetch({ ...mockAuthUser, roles: [Role.Controller] });
   const fetchMock = vi.fn(
     async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -71,16 +70,16 @@ function renderBoard() {
   const router = createMemoryRouter(
     [
       {
+        path: "/jobs/new",
+        element: withAuth(<JobsNewRoute />),
+      },
+      {
+        path: "/jobs/:jobId",
+        element: withAuth(<p>Job detail page</p>),
+      },
+      {
         path: "/jobs",
-        element: (
-          <AuthProvider>
-            <JobsPage />
-          </AuthProvider>
-        ),
-        children: [
-          { path: "new", element: <JobsNewRoute /> },
-          { path: ":jobId", element: <p>Job detail page</p> },
-        ],
+        element: withAuth(<JobsPage />),
       },
     ],
     { initialEntries: ["/jobs"] },
@@ -99,7 +98,7 @@ async function openNewJobAndCreate(
   router: ReturnType<typeof renderBoard>["router"],
 ) {
   const user = userEvent.setup();
-  await user.click(await screen.findByRole("button", { name: "New Job" }));
+  await user.click(await screen.findByRole("button", { name: "New job" }));
   await waitFor(() => {
     expect(router.state.location.pathname).toBe("/jobs/new");
   });
@@ -181,9 +180,12 @@ describe("Creating a job scheduled for the future, with nobody on shift", () => 
 
     await openNewJobAndCreate(router);
 
-    const card = await screen.findByRole("link", { name: /JB-2001/ });
+    const card = await screen.findByRole("article", { name: /JB-2001/ });
     expect(within(card).getByText("New")).toBeInTheDocument();
-    expect(within(card).getByText(/^Collection /)).toBeInTheDocument();
+    expect(within(card).getByText(/Arranged collection/)).toBeInTheDocument();
+    expect(
+      within(card).getByRole("link", { name: "Assign rider" }),
+    ).toBeInTheDocument();
     expect(router.state.location.pathname).toBe("/jobs");
     expect(visited.some((path) => path.includes("assign"))).toBe(false);
     expect(

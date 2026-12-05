@@ -187,7 +187,81 @@ export type DeliveryJob = {
    */
   waitingForLeg?: number | null;
   allowedActions?: JobAllowedAction[];
+  /**
+   * Opaque revision for conflict checks on PATCH /jobs/{id}. Absent on older
+   * API responses: the editor refuses to save without one from a fresh load.
+   */
+  revision?: string;
 };
+
+/** One field change inside a job edit audit entry. */
+export type JobEditChange = {
+  field: string;
+  previous: unknown;
+  next: unknown;
+};
+
+export type JobEditActor = {
+  id: string;
+  name: string | null;
+  email: string | null;
+};
+
+/** Readable audit row from GET /jobs/{id}/edits. */
+export type JobEdit = {
+  id: string;
+  deliveryRequestId: string;
+  deliveryLegId: string | null;
+  correctionReason: string | null;
+  createdAt: string | null;
+  actor: JobEditActor;
+  changes: JobEditChange[];
+};
+
+export type UpdateJobPayload = {
+  revision: string;
+  correctionReason?: string | null;
+  jobDetails?: {
+    jobType?: JobType;
+    milkLitres?: number | null;
+    isBereavement?: boolean;
+    sender?: JobSender;
+    mother?: JobMother | null;
+    contents?: string;
+    serviceAreas?: string[];
+    scheduledCollectionAt?: string | null;
+  };
+  collection?: {
+    placeId?: string;
+    address?: string;
+    postcode?: string | null;
+    latitude?: number;
+    longitude?: number;
+    notes?: string | null;
+    estimatedCollectionAt?: string | null;
+    collectionRecord?: {
+      contentsConfirmed: boolean;
+      receiptNumber: string;
+      collectedAt?: string | null;
+    };
+  };
+  delivery?: {
+    placeId?: string;
+    address?: string;
+    postcode?: string | null;
+    latitude?: number;
+    longitude?: number;
+    notes?: string | null;
+    estimatedDeliveryAt?: string | null;
+    deliveryRecord?: {
+      noRecipient: boolean;
+      recipient?: string | null;
+      deliveredAt?: string | null;
+    };
+  };
+};
+
+export type JobEditFocus = "details" | "collection" | "delivery";
 
 type DataList<T> = { data: T[] };
 
@@ -219,6 +293,29 @@ export async function fetchJobById(jobId: string): Promise<DeliveryJob | null> {
 
     throw error;
   }
+}
+
+/** Authorised field corrections. 409 when `revision` is stale. */
+export async function updateDeliveryJob(
+  jobId: string,
+  payload: UpdateJobPayload,
+): Promise<DeliveryJob> {
+  return apiFetch<DeliveryJob>(`/jobs/${encodeURIComponent(jobId)}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function fetchJobEdits(jobId: string): Promise<JobEdit[]> {
+  const body = await apiFetch<DataList<JobEdit>>(
+    `/jobs/${encodeURIComponent(jobId)}/edits`,
+  );
+  return body.data;
+}
+
+/** True when PATCH failed because another change landed first. */
+export function isJobEditConflict(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 409;
 }
 
 export async function performJobAction(
@@ -608,6 +705,115 @@ export function needsMotherContact(
 
 export const MOTHER_NOT_CONTACTED_LABEL = "Mother not contacted";
 export const NO_RIDER_ALLOCATED_LABEL = "No rider allocated";
+
+/**
+ * The labelled next-step link on a jobs-list card. Always opens the existing
+ * job page; never mutates. Prefer a concrete action only when allowed-actions
+ * (or the API's needsMotherContact flag, which only create-job roles receive)
+ * make it clear. Waiting legs, finished jobs, and uncertain cases stay
+ * "View job".
+ */
+export function jobCardActionLabel(job: DeliveryJob): string {
+  if (job.status === "Delivered" || job.status === "Cancelled") {
+    return "View job";
+  }
+
+  if (waitingForLegMessage(job)) {
+    return "View job";
+  }
+
+  // The API only sends needsMotherContact to roles that can arrange collection.
+  if (needsMotherContact(job)) {
+    return "Arrange collection";
+  }
+
+  const allowed = allowedActionsForJob(job);
+  if (allowed.includes("allocate") && job.status === "New") {
+    return "Assign rider";
+  }
+
+  if (allowed.includes("collect")) {
+    return "Record collection";
+  }
+
+  if (allowed.includes("deliver")) {
+    return "Record delivery";
+  }
+
+  if (job.isRelay && (job.legs?.length ?? 0) > 0) {
+    return "View relay legs";
+  }
+
+  return "View job";
+}
+
+/**
+ * The one labelled time on a jobs-list card: recorded delivery or collection,
+ * cancellation, arranged collection, or creation. Estimates stay beside the
+ * matching address and are never shown as a collection arrangement.
+ */
+export function jobCardRelevantTime(
+  job: DeliveryJob,
+): { meaning: string; value: string } | null {
+  if (job.status === "Delivered") {
+    const value = formatRecordedAt(job.deliveryRecord?.deliveredAt);
+    if (value) {
+      return { meaning: "Delivered", value };
+    }
+  }
+
+  if (job.status === "Collected") {
+    const value = formatRecordedAt(job.collectionRecord?.collectedAt);
+    if (value) {
+      return { meaning: "Collected", value };
+    }
+  }
+
+  if (job.status === "Cancelled") {
+    const value = formatRecordedAt(job.cancellation?.cancelledAt);
+    if (value) {
+      return { meaning: "Cancelled", value };
+    }
+  }
+
+  const arranged = formatScheduledCollection(upcomingCollectionAt(job));
+  if (arranged) {
+    return { meaning: "Arranged collection", value: arranged };
+  }
+
+  if (job.status === "New" || job.status === "Allocated") {
+    const estimated = formatEstimatedTime(job.estimatedCollectionAt);
+    if (estimated) {
+      return { meaning: "Estimated collection", value: estimated };
+    }
+  }
+
+  const created = formatJobCreatedAt(job.createdAt);
+  if (created) {
+    return { meaning: "Created", value: created };
+  }
+
+  return null;
+}
+
+/** "Rider: Alex Morgan", a relay summary, or "No rider assigned". */
+export function jobCardRiderSummary(job: DeliveryJob): string {
+  const riderName = job.allocatedRider?.name?.trim();
+  if (riderName) {
+    return `Rider: ${riderName}`;
+  }
+
+  const legCount = job.legs?.length ?? 0;
+  if (job.isRelay && legCount > 0) {
+    return `Relay · ${legCount} legs`;
+  }
+
+  if (job.isRelay) {
+    return "Relay";
+  }
+
+  return "No rider assigned";
+}
 
 /**
  * The one thing on a job that still needs chasing, for the board card, or null

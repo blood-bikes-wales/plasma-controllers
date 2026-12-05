@@ -46,6 +46,7 @@ const NEVILL_HALL = {
 function job(
   overrides: Partial<DeliveryJob> & Pick<DeliveryJob, "id">,
 ): DeliveryJob {
+  const id = overrides.id;
   return {
     reference: "JB-0000",
     status: "New",
@@ -60,6 +61,7 @@ function job(
     serviceAreas: ["E"],
     createdAt: "2026-08-29T10:00:00.000Z",
     allowedActions: ["allocate", "cancel", "relay"],
+    revision: `rev-${id}`,
     ...overrides,
   };
 }
@@ -256,6 +258,148 @@ export type RecordFailures = {
   )[];
 };
 
+function applyJobEdit(
+  current: DeliveryJob,
+  body: Record<string, unknown>,
+  jobId: string,
+): DeliveryJob {
+  const details =
+    typeof body.jobDetails === "object" && body.jobDetails !== null
+      ? (body.jobDetails as Record<string, unknown>)
+      : {};
+  const collection =
+    typeof body.collection === "object" && body.collection !== null
+      ? (body.collection as Record<string, unknown>)
+      : {};
+  const delivery =
+    typeof body.delivery === "object" && body.delivery !== null
+      ? (body.delivery as Record<string, unknown>)
+      : {};
+
+  const updated: DeliveryJob = {
+    ...current,
+    ...(typeof details.contents === "string"
+      ? { contents: details.contents }
+      : {}),
+    ...(details.sender
+      ? { sender: details.sender as DeliveryJob["sender"] }
+      : {}),
+    ...(Array.isArray(details.serviceAreas)
+      ? { serviceAreas: details.serviceAreas as string[] }
+      : {}),
+    ...(typeof details.jobType === "string"
+      ? { jobType: details.jobType }
+      : {}),
+    ...(typeof details.milkLitres === "number"
+      ? { milkLitres: details.milkLitres }
+      : {}),
+    ...(typeof details.isBereavement === "boolean"
+      ? { isBereavement: details.isBereavement }
+      : {}),
+    ...(details.mother !== undefined
+      ? { mother: details.mother as DeliveryJob["mother"] }
+      : {}),
+    ...(Object.hasOwn(details, "scheduledCollectionAt")
+      ? {
+          scheduledCollectionAt: details.scheduledCollectionAt as string | null,
+        }
+      : {}),
+    collection: mergeStop(current.collection, collection),
+    delivery: mergeStop(current.delivery, delivery),
+    ...(Object.hasOwn(collection, "estimatedCollectionAt")
+      ? {
+          estimatedCollectionAt: collection.estimatedCollectionAt as
+            | string
+            | null,
+        }
+      : {}),
+    ...(Object.hasOwn(delivery, "estimatedDeliveryAt")
+      ? {
+          estimatedDeliveryAt: delivery.estimatedDeliveryAt as string | null,
+        }
+      : {}),
+    revision: `rev-${jobId}-${Date.now()}`,
+  };
+
+  const collectionRecord = collection.collectionRecord as
+    | Record<string, unknown>
+    | undefined;
+  if (collectionRecord && current.collectionRecord) {
+    updated.collectionRecord = {
+      contentsConfirmed: Boolean(collectionRecord.contentsConfirmed),
+      receiptNumber: String(collectionRecord.receiptNumber),
+      collectedAt:
+        (collectionRecord.collectedAt as string | null | undefined) ??
+        current.collectionRecord.collectedAt,
+    };
+  }
+
+  const deliveryRecord = delivery.deliveryRecord as
+    | Record<string, unknown>
+    | undefined;
+  if (deliveryRecord && current.deliveryRecord) {
+    const noRecipient = deliveryRecord.noRecipient === true;
+    updated.deliveryRecord = {
+      noRecipient,
+      recipient: noRecipient ? null : String(deliveryRecord.recipient ?? ""),
+      deliveredAt:
+        (deliveryRecord.deliveredAt as string | null | undefined) ??
+        current.deliveryRecord.deliveredAt,
+    };
+  }
+
+  return updated;
+}
+
+function mergeStop(
+  current: DeliveryJob["collection"],
+  stop: Record<string, unknown>,
+): DeliveryJob["collection"] {
+  const withPlace = stop.placeId
+    ? {
+        placeId: String(stop.placeId),
+        address: String(stop.address ?? current.address),
+        postcode:
+          (stop.postcode as string | null | undefined) ?? current.postcode,
+        latitude: Number(stop.latitude ?? current.latitude),
+        longitude: Number(stop.longitude ?? current.longitude),
+      }
+    : {};
+
+  const withNotes = Object.hasOwn(stop, "notes")
+    ? { notes: stop.notes as string | null }
+    : {};
+
+  return { ...current, ...withPlace, ...withNotes };
+}
+
+function replaceJobInStates(
+  jobId: string,
+  updated: DeliveryJob,
+  activeState: DeliveryJob[],
+  completedState: DeliveryJob[],
+  legState: DeliveryJob[],
+): void {
+  const activeIndex = activeState.findIndex(
+    (candidate) => candidate.id === jobId,
+  );
+  if (activeIndex >= 0) {
+    activeState[activeIndex] = updated;
+  }
+
+  const completedIndex = completedState.findIndex(
+    (candidate) => candidate.id === jobId,
+  );
+  if (completedIndex >= 0) {
+    completedState[completedIndex] = updated;
+  }
+
+  const legIndex = legState.findIndex((candidate) => candidate.id === jobId);
+  if (legIndex >= 0) {
+    legState[legIndex] = updated;
+  }
+}
+
 export function stubJobsFetch(
   user: AuthUser,
   {
@@ -304,7 +448,11 @@ export function stubJobsFetch(
   const completedState = [...completed];
   const legState: DeliveryJob[] = [];
   // The API keeps the setting per user, so it outlives any one render.
-  let settings = { ...user.settings };
+  let settings = {
+    showCompletedJobs: user.settings.showCompletedJobs,
+    jobListSort: user.settings.jobListSort,
+    jobListLayout: user.settings.jobListLayout,
+  };
 
   function allKnownJobs(): DeliveryJob[] {
     return [...activeState, ...completedState, ...olderCompleted, ...legState];
@@ -338,7 +486,20 @@ export function stubJobsFetch(
       }
 
       const body = init?.body ? JSON.parse(String(init.body)) : {};
-      settings = { showCompletedJobs: body.showCompletedJobs === true };
+      settings = {
+        showCompletedJobs:
+          typeof body.showCompletedJobs === "boolean"
+            ? body.showCompletedJobs
+            : settings.showCompletedJobs,
+        jobListSort:
+          body.jobListSort === "createdAt" || body.jobListSort === "updatedAt"
+            ? body.jobListSort
+            : settings.jobListSort,
+        jobListLayout:
+          body.jobListLayout === "list" || body.jobListLayout === "cards"
+            ? body.jobListLayout
+            : settings.jobListLayout,
+      };
       return jsonResponse({ ...user, settings });
     }
 
@@ -348,6 +509,24 @@ export function stubJobsFetch(
 
     if (url.includes("/shifts/active")) {
       return jsonResponse({ data: activeShifts });
+    }
+
+    if (url.includes("/service-areas")) {
+      return jsonResponse({
+        data: [
+          { code: "E", name: "East" },
+          { code: "NW", name: "North West" },
+        ],
+      });
+    }
+
+    if (url.includes("/job-contents")) {
+      return jsonResponse({
+        data: [
+          { id: "content-1", name: "Blood samples" },
+          { id: "content-2", name: "Medical samples" },
+        ],
+      });
     }
 
     const scheduleMatch = url.match(/\/jobs\/([^/]+)\/schedule$/);
@@ -587,6 +766,41 @@ export function stubJobsFetch(
     }
     if (url.includes("/jobs/active")) {
       return jsonResponse({ data: activeState });
+    }
+
+    const editsMatch = url.match(/\/jobs\/([^/]+)\/edits$/);
+    if (method === "GET" && editsMatch) {
+      const found = findJob(decodeURIComponent(editsMatch[1]));
+      if (!found) {
+        return jsonResponse({ message: "No query results for model." }, 404);
+      }
+
+      return jsonResponse({ data: [] });
+    }
+
+    const patchMatch =
+      method === "PATCH" ? url.match(/\/jobs\/([^/]+)$/) : null;
+    if (patchMatch) {
+      const jobId = decodeURIComponent(patchMatch[1]);
+      const current = findJob(jobId);
+      if (!current) {
+        return jsonResponse({ message: "No query results for model." }, 404);
+      }
+
+      const body = init?.body ? JSON.parse(String(init.body)) : {};
+      if (body.revision !== current.revision) {
+        return jsonResponse(
+          {
+            message:
+              "This job was changed by someone else. Reload and try again.",
+          },
+          409,
+        );
+      }
+
+      const updated = applyJobEdit(current, body, jobId);
+      replaceJobInStates(jobId, updated, activeState, completedState, legState);
+      return jsonResponse(updated);
     }
 
     const showMatch = url.match(/\/jobs\/([^/]+)$/);

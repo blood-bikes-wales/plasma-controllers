@@ -1,0 +1,104 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import {
+  createMemoryRouter,
+  Outlet,
+  type RouteObject,
+  RouterProvider,
+} from "react-router";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { clearActiveRole, setActiveRole } from "~/lib/active-role";
+import { AuthProvider } from "~/lib/auth";
+import { clearAuthToken, setAuthToken } from "~/lib/auth-token";
+import { Role } from "~/lib/roles";
+import { mockAuthUser } from "../../tests/auth-fixtures";
+import { mockActiveJobs, stubJobsFetch } from "../../tests/job-fixtures";
+import { appRoutes } from "../../tests/routes-config";
+
+function withAuthProvider(routes: RouteObject[]): RouteObject[] {
+  return [
+    {
+      element: (
+        <AuthProvider>
+          <Outlet />
+        </AuthProvider>
+      ),
+      children: routes,
+    },
+  ];
+}
+
+function renderEditor(path = `/jobs/${mockActiveJobs[0].id}/edit`) {
+  setAuthToken("test-google-id-token");
+  setActiveRole(Role.Controller);
+  const fetchStub = vi.fn(
+    stubJobsFetch({ ...mockAuthUser, roles: [Role.Controller] }),
+  );
+  vi.stubGlobal("fetch", fetchStub);
+
+  const router = createMemoryRouter(withAuthProvider(appRoutes), {
+    initialEntries: [path],
+  });
+  render(<RouterProvider router={router} />);
+  return { fetchStub, router };
+}
+
+afterEach(() => {
+  clearAuthToken();
+  clearActiveRole();
+  vi.unstubAllGlobals();
+});
+
+describe("Job edit page", () => {
+  it("prefills the editor and refuses a no-op save", async () => {
+    renderEditor();
+
+    expect(
+      await screen.findByRole("heading", { name: /Edit JB-1042/i }),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText(/Caller name/i)).toHaveValue("Dr. Patel");
+
+    expect(
+      screen.getByRole("button", { name: /Save changes/i }),
+    ).toBeDisabled();
+  });
+
+  it("saves a contents change through PATCH and returns to the job", async () => {
+    const user = userEvent.setup();
+    const { fetchStub, router } = renderEditor();
+
+    await screen.findByRole("heading", { name: /Edit JB-1042/i });
+    await user.selectOptions(
+      screen.getByLabelText(/^Contents$/i),
+      "Medical samples",
+    );
+
+    const save = screen.getByRole("button", { name: /Save changes/i });
+    expect(save).toBeEnabled();
+    await user.click(save);
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe(
+        `/jobs/${mockActiveJobs[0].id}`,
+      );
+    });
+
+    const patch = fetchStub.mock.calls.find(
+      ([url, init]) =>
+        String(url).endsWith(`/jobs/${mockActiveJobs[0].id}`) &&
+        String(init?.method ?? "GET").toUpperCase() === "PATCH",
+    );
+    expect(patch).toBeTruthy();
+    const body = JSON.parse(String(patch?.[1]?.body ?? "{}"));
+    expect(body.revision).toBe(`rev-${mockActiveJobs[0].id}`);
+    expect(body.jobDetails.contents).toBe("Medical samples");
+  });
+
+  it("opens the collection group from the focus query", async () => {
+    renderEditor(`/jobs/${mockActiveJobs[0].id}/edit?focus=collection`);
+
+    expect(
+      await screen.findByRole("heading", { name: /^Collection$/i }),
+    ).toBeInTheDocument();
+  });
+});

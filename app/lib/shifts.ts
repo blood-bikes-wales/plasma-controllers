@@ -30,6 +30,10 @@ export type ActiveShift = {
   mileageVarianceReason?: string | null;
   /** Three Rings shift type (e.g. Milk, Sepsis); null when unrostered or unknown. */
   shiftType?: string | null;
+  /** Start of the current or next upcoming Three Rings roster window (snapshot at logon). */
+  rosterStartsAt?: string | null;
+  /** End of that roster window, when Three Rings sent a duration / end time. */
+  rosterEndsAt?: string | null;
 };
 
 /** Send `bikeId` and `startMileage` together, or neither to log on without a bike. */
@@ -146,6 +150,31 @@ export function formatShiftStartedAt(startedAt: string): string {
   return `${day}, ${time}`;
 }
 
+/**
+ * Three Rings roster window snapped at logon. Returns null when neither bound
+ * is usable. End-only is never shown without a start.
+ */
+export function formatRosterWindow(
+  startsAt: string | null | undefined,
+  endsAt: string | null | undefined,
+): string | null {
+  if (!startsAt) {
+    return null;
+  }
+
+  const start = formatShiftStartedAt(startsAt);
+  if (!endsAt) {
+    return start;
+  }
+
+  const endDate = new Date(endsAt);
+  if (Number.isNaN(endDate.getTime())) {
+    return start;
+  }
+
+  return `${start} – ${formatShiftStartedAt(endsAt)}`;
+}
+
 export function errorMessage(error: unknown, fallback: string): string {
   if (
     typeof error === "object" &&
@@ -158,4 +187,51 @@ export function errorMessage(error: unknown, fallback: string): string {
   }
 
   return fallback;
+}
+
+/** Local list filter for active shifts (does not change the on-duty total). */
+export type BikeAssignmentFilter = "all" | "unassigned" | "assigned";
+
+export function shiftHasBike(shift: ActiveShift): boolean {
+  return shift.bikeId !== null && shift.bikeRegistration !== null;
+}
+
+export function matchesShiftSearch(query: string, shift: ActiveShift): boolean {
+  const normalized = query.trim().toLowerCase();
+  if (!normalized) {
+    return true;
+  }
+
+  return shift.riderName.toLowerCase().includes(normalized);
+}
+
+export function matchesBikeAssignmentFilter(
+  filter: BikeAssignmentFilter,
+  shift: ActiveShift,
+): boolean {
+  if (filter === "all") {
+    return true;
+  }
+
+  if (filter === "unassigned") {
+    return !shiftHasBike(shift);
+  }
+
+  return shiftHasBike(shift);
+}
+
+export function filterActiveShifts(
+  shifts: readonly ActiveShift[],
+  query: string,
+  bikeFilter: BikeAssignmentFilter,
+): ActiveShift[] {
+  return shifts.filter(
+    (shift) =>
+      matchesShiftSearch(query, shift) &&
+      matchesBikeAssignmentFilter(bikeFilter, shift),
+  );
+}
+
+export function unassignedShiftCount(shifts: readonly ActiveShift[]): number {
+  return shifts.filter((shift) => !shiftHasBike(shift)).length;
 }

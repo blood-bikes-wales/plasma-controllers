@@ -1,0 +1,125 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  buildUpdatePayload,
+  draftFromJob,
+  draftIsDirty,
+  draftNeedsCorrectionReason,
+  jobEditPath,
+  parseJobEditFocus,
+  placeSubtitle,
+  placeTitle,
+} from "~/lib/job-edit";
+import type { DeliveryJob } from "~/lib/jobs";
+
+const baseJob: DeliveryJob = {
+  id: "11111111-1111-1111-1111-111111111111",
+  reference: "JB-1042",
+  status: "New",
+  sender: {
+    name: "Dr. Patel",
+    phone: "029 2074 7747",
+    organisation: "UHW",
+  },
+  collection: {
+    placeId: "ChIJ-a",
+    address: "Singleton Hospital, Sketty Lane",
+    postcode: "SA2 8QA",
+    latitude: 51.6,
+    longitude: -3.9,
+    notes: "Pathology",
+  },
+  delivery: {
+    placeId: "ChIJ-b",
+    address: "Morriston Hospital, Heol Maes Eglwys",
+    postcode: "SA6 6NL",
+    latitude: 51.67,
+    longitude: -3.92,
+  },
+  contents: "Blood samples",
+  serviceAreas: ["E"],
+  createdAt: "2026-08-29T10:00:00.000Z",
+  revision: "rev-1",
+  allowedActions: ["allocate", "cancel", "relay"],
+};
+
+describe("job edit helpers", () => {
+  it("builds edit paths with an optional focus group", () => {
+    expect(jobEditPath(baseJob.id)).toBe(`/jobs/${baseJob.id}/edit`);
+    expect(jobEditPath(baseJob.id, "collection")).toBe(
+      `/jobs/${baseJob.id}/edit?focus=collection`,
+    );
+    expect(parseJobEditFocus("delivery")).toBe("delivery");
+    expect(parseJobEditFocus(null)).toBe("details");
+  });
+
+  it("treats an unchanged draft as clean", () => {
+    const draft = draftFromJob(baseJob);
+    expect(draftIsDirty(baseJob, draft)).toBe(false);
+    expect(buildUpdatePayload(baseJob, draft).payload).toBeUndefined();
+  });
+
+  it("builds a partial payload for changed fields only", () => {
+    const draft = draftFromJob(baseJob);
+    draft.contents = "Medical samples";
+    draft.sender = { ...draft.sender, organisation: null };
+
+    expect(draftIsDirty(baseJob, draft)).toBe(true);
+    const result = buildUpdatePayload(baseJob, draft);
+    expect(result.payload).toEqual({
+      revision: "rev-1",
+      jobDetails: {
+        contents: "Medical samples",
+        sender: {
+          name: "Dr. Patel",
+          phone: "029 2074 7747",
+          organisation: null,
+        },
+      },
+    });
+  });
+
+  it("requires a correction reason when a recorded value changes", () => {
+    const collected: DeliveryJob = {
+      ...baseJob,
+      status: "Delivered",
+      collectionRecord: {
+        contentsConfirmed: true,
+        receiptNumber: "RCP-1",
+        collectedAt: "2026-08-29T11:00:00.000Z",
+      },
+      deliveryRecord: {
+        recipient: "Dr Patel",
+        noRecipient: false,
+        deliveredAt: "2026-08-29T12:00:00.000Z",
+      },
+      allowedActions: [],
+    };
+    const draft = draftFromJob(collected);
+    draft.collectionRecord = {
+      ...draft.collectionRecord!,
+      receiptNumber: "RCP-2",
+    };
+
+    expect(draftNeedsCorrectionReason(collected, draft)).toBe(true);
+    expect(
+      buildUpdatePayload(collected, draft).errors.correctionReason,
+    ).toMatch(/Explain why/);
+
+    draft.correctionReason = "Typo on the sheet";
+    const result = buildUpdatePayload(collected, draft);
+    expect(result.payload?.correctionReason).toBe("Typo on the sheet");
+    expect(result.payload?.collection?.collectionRecord?.receiptNumber).toBe(
+      "RCP-2",
+    );
+  });
+
+  it("splits a Places address for display only", () => {
+    expect(placeTitle("Singleton Hospital, Sketty Lane")).toBe(
+      "Singleton Hospital",
+    );
+    expect(placeSubtitle("Singleton Hospital, Sketty Lane", "SA2 8QA")).toBe(
+      "Sketty Lane, SA2 8QA",
+    );
+  });
+});

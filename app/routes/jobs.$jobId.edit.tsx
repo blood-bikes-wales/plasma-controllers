@@ -1,0 +1,865 @@
+import { ArrowLeft } from "lucide-react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import {
+  Link,
+  useBlocker,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from "react-router";
+import { FieldError } from "~/components/field-error";
+import { PlaceLocationField } from "~/components/place-location-field";
+import { Button } from "~/components/ui/button";
+import { Input } from "~/components/ui/input";
+import { Label } from "~/components/ui/label";
+import { Textarea } from "~/components/ui/textarea";
+import { useAuth } from "~/lib/auth";
+import { canManageJobs } from "~/lib/capabilities";
+import { fetchJobContents } from "~/lib/job-contents";
+import {
+  buildUpdatePayload,
+  draftFromJob,
+  draftIsDirty,
+  draftNeedsCorrectionReason,
+  type JobEditDraft,
+  parseJobEditFocus,
+} from "~/lib/job-edit";
+import {
+  type DeliveryJob,
+  fetchJobById,
+  isJobEditConflict,
+  jobErrorMessage,
+  updateDeliveryJob,
+} from "~/lib/jobs";
+import { fetchServiceAreas, type ServiceAreaOption } from "~/lib/service-areas";
+import { cn } from "~/lib/utils";
+
+import type { Route } from "./+types/jobs.$jobId.edit";
+
+export function meta({ params }: Route.MetaArgs) {
+  return [{ title: `Edit job ${params.jobId} — Plasma Controller` }];
+}
+
+const SECTION_CLASS =
+  "scroll-mt-24 space-y-4 rounded-bb-card bg-bb-white p-5 ring-1 ring-bb-gray-200 dark:bg-card dark:ring-bb-gray-700";
+
+const LABEL_CLASS =
+  "text-base font-medium text-bb-gray-900 dark:text-bb-gray-100";
+
+const INPUT_CLASS = "min-h-12 text-lg";
+
+export default function JobEditPage() {
+  const { jobId = "" } = useParams();
+  const [searchParams] = useSearchParams();
+  const focus = parseJobEditFocus(searchParams.get("focus"));
+  const navigate = useNavigate();
+  const { status, activeRole } = useAuth();
+  const canManage = canManageJobs(activeRole);
+
+  const [job, setJob] = useState<DeliveryJob | null>(null);
+  const [draft, setDraft] = useState<JobEditDraft | null>(null);
+  const [serviceAreas, setServiceAreas] = useState<ServiceAreaOption[]>([]);
+  const [contentsOptions, setContentsOptions] = useState<string[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [allowLeave, setAllowLeave] = useState(false);
+  const allowLeaveRef = useRef(false);
+
+  const detailsId = useId();
+  const collectionId = useId();
+  const deliveryId = useId();
+
+  const load = useCallback(async () => {
+    const [nextJob, areas, contents] = await Promise.all([
+      fetchJobById(jobId),
+      fetchServiceAreas(),
+      fetchJobContents(),
+    ]);
+    setJob(nextJob);
+    setDraft(nextJob ? draftFromJob(nextJob) : null);
+    setServiceAreas(areas);
+    setContentsOptions(contents.map((entry) => entry.name));
+  }, [jobId]);
+
+  useEffect(() => {
+    if (status !== "authenticated") {
+      return;
+    }
+
+    let cancelled = false;
+    setIsLoading(true);
+    setLoadError(null);
+    void load()
+      .catch((caught: unknown) => {
+        if (!cancelled) {
+          setLoadError(jobErrorMessage(caught, "Unable to load job."));
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setIsLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [load, status]);
+
+  useEffect(() => {
+    if (isLoading || !draft) {
+      return;
+    }
+
+    let id = detailsId;
+    if (focus === "collection") {
+      id = collectionId;
+    }
+    if (focus === "delivery") {
+      id = deliveryId;
+    }
+    document.getElementById(id)?.scrollIntoView({ block: "start" });
+  }, [collectionId, deliveryId, detailsId, draft, focus, isLoading]);
+
+  const dirty = useMemo(() => {
+    if (!job || !draft) {
+      return false;
+    }
+
+    return draftIsDirty(job, draft);
+  }, [draft, job]);
+
+  const needsReason = useMemo(() => {
+    if (!job || !draft) {
+      return false;
+    }
+
+    return draftNeedsCorrectionReason(job, draft);
+  }, [draft, job]);
+
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation }) =>
+      dirty &&
+      !allowLeave &&
+      !allowLeaveRef.current &&
+      currentLocation.pathname !== nextLocation.pathname,
+  );
+
+  useEffect(() => {
+    if (!dirty) {
+      return;
+    }
+
+    function onBeforeUnload(event: BeforeUnloadEvent) {
+      event.preventDefault();
+      event.returnValue = "";
+    }
+
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [dirty]);
+
+  function patchDraft(update: Partial<JobEditDraft>) {
+    setDraft((current) => (current ? { ...current, ...update } : current));
+    setSaveError(null);
+    setFieldErrors({});
+  }
+
+  async function handleSave() {
+    if (!job || !draft || isSaving) {
+      return;
+    }
+
+    const validated = buildUpdatePayload(job, draft);
+    if (!validated.payload) {
+      setFieldErrors(validated.errors);
+      setSaveError(
+        validated.errors.job ?? "Check the highlighted fields and try again.",
+      );
+      return;
+    }
+
+    setIsSaving(true);
+    setSaveError(null);
+    setFieldErrors({});
+    try {
+      const updated = await updateDeliveryJob(job.id, validated.payload);
+      allowLeaveRef.current = true;
+      setAllowLeave(true);
+      setJob(updated);
+      setDraft(draftFromJob(updated));
+      void navigate(`/jobs/${encodeURIComponent(updated.id)}`, {
+        replace: true,
+      });
+    } catch (caught: unknown) {
+      if (isJobEditConflict(caught)) {
+        setSaveError(
+          "Someone else changed this job. Your edits are still here — reload the job to see their changes, or save again after refreshing.",
+        );
+        return;
+      }
+
+      setSaveError(jobErrorMessage(caught, "Unable to save these changes."));
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  if (!canManage) {
+    return (
+      <p role="alert" className="py-12 text-center text-base text-bb-error">
+        You do not have permission to edit jobs.
+      </p>
+    );
+  }
+
+  if (isLoading) {
+    return (
+      <p className="py-12 text-center text-base text-bb-gray-500">
+        Loading editor…
+      </p>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <p role="alert" className="py-12 text-center text-base text-bb-error">
+        {loadError}
+      </p>
+    );
+  }
+
+  if (!job || !draft) {
+    return (
+      <div className="mx-auto max-w-3xl space-y-4 text-center">
+        <p className="text-base text-bb-gray-500">Job not found.</p>
+        <Button render={<Link to="/jobs" />} nativeButton={false}>
+          Back to jobs
+        </Button>
+      </div>
+    );
+  }
+
+  const backTo = `/jobs/${encodeURIComponent(job.id)}`;
+
+  return (
+    <div className="mx-auto max-w-3xl space-y-6 pb-28">
+      <div>
+        <Link
+          to={backTo}
+          className="inline-flex items-center gap-2 text-base font-semibold text-bb-cta hover:underline dark:text-primary"
+        >
+          <ArrowLeft className="size-4" aria-hidden="true" />
+          Back to job
+        </Link>
+      </div>
+
+      <header className="space-y-1">
+        <h1 className="text-[28px] font-extrabold text-bb-gray-900 dark:text-bb-gray-100">
+          Edit {job.reference}
+        </h1>
+        <p className="text-base text-bb-gray-600 dark:text-bb-gray-300">
+          Change the details below, then save. Nothing is updated until you
+          press Save changes.
+        </p>
+      </header>
+
+      {blocker.state === "blocked" ? (
+        <div
+          role="alertdialog"
+          aria-labelledby="unsaved-title"
+          className="rounded-bb-card bg-bb-warning-light p-4 ring-1 ring-bb-warning dark:bg-bb-warning/20"
+        >
+          <p
+            id="unsaved-title"
+            className="text-base font-semibold text-bb-gray-900 dark:text-bb-gray-100"
+          >
+            You have unsaved changes
+          </p>
+          <p className="mt-1 text-base text-bb-gray-700 dark:text-bb-gray-200">
+            Leave without saving, or stay on this page.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-3">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => blocker.reset?.()}
+            >
+              Stay
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={() => blocker.proceed?.()}
+            >
+              Leave without saving
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
+      <section
+        id={detailsId}
+        className={SECTION_CLASS}
+        aria-labelledby={`${detailsId}-heading`}
+      >
+        <h2
+          id={`${detailsId}-heading`}
+          className="text-xl font-bold text-bb-gray-900 dark:text-bb-gray-100"
+        >
+          Job details
+        </h2>
+
+        <div className="space-y-2">
+          <Label className={LABEL_CLASS}>Job type</Label>
+          <div className="flex flex-wrap gap-4">
+            {(
+              [
+                { value: "standard", label: "Standard" },
+                { value: "milk", label: "Milk" },
+              ] as const
+            ).map((option) => (
+              <label
+                key={option.value}
+                className="flex min-h-11 items-center gap-3 text-lg text-bb-gray-900 dark:text-bb-gray-100"
+              >
+                <input
+                  type="radio"
+                  name="job-type"
+                  className="size-5 accent-bb-cta"
+                  checked={draft.jobType === option.value}
+                  onChange={() =>
+                    patchDraft({
+                      jobType: option.value,
+                      isBereavement:
+                        option.value === "milk" ? draft.isBereavement : false,
+                    })
+                  }
+                />
+                {option.label}
+              </label>
+            ))}
+          </div>
+        </div>
+
+        {draft.jobType === "milk" ? (
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="milk-litres" className={LABEL_CLASS}>
+                Milk litres
+              </Label>
+              <Input
+                id="milk-litres"
+                className={INPUT_CLASS}
+                inputMode="decimal"
+                value={draft.milkLitres}
+                onChange={(event) =>
+                  patchDraft({ milkLitres: event.target.value })
+                }
+              />
+              <FieldError message={fieldErrors.milkLitres} />
+            </div>
+            <label className="flex min-h-11 items-end gap-3 pb-2 text-lg text-bb-gray-900 dark:text-bb-gray-100">
+              <input
+                type="checkbox"
+                className="size-5 accent-bb-cta"
+                checked={draft.isBereavement}
+                onChange={(event) =>
+                  patchDraft({ isBereavement: event.target.checked })
+                }
+              />
+              Bereavement
+            </label>
+          </div>
+        ) : null}
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-2">
+            <Label htmlFor="caller-name" className={LABEL_CLASS}>
+              Caller name
+            </Label>
+            <Input
+              id="caller-name"
+              className={INPUT_CLASS}
+              value={draft.sender.name}
+              onChange={(event) =>
+                patchDraft({
+                  sender: { ...draft.sender, name: event.target.value },
+                })
+              }
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="caller-phone" className={LABEL_CLASS}>
+              Caller telephone
+            </Label>
+            <Input
+              id="caller-phone"
+              className={INPUT_CLASS}
+              value={draft.sender.phone}
+              onChange={(event) =>
+                patchDraft({
+                  sender: { ...draft.sender, phone: event.target.value },
+                })
+              }
+            />
+          </div>
+        </div>
+        <FieldError message={fieldErrors.sender} />
+
+        <div className="space-y-2">
+          <Label htmlFor="caller-org" className={LABEL_CLASS}>
+            Caller organisation
+          </Label>
+          <Input
+            id="caller-org"
+            className={INPUT_CLASS}
+            value={draft.sender.organisation ?? ""}
+            onChange={(event) =>
+              patchDraft({
+                sender: {
+                  ...draft.sender,
+                  organisation: event.target.value,
+                },
+              })
+            }
+          />
+        </div>
+
+        {draft.jobType === "milk" ? (
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="mother-name" className={LABEL_CLASS}>
+                Mother&apos;s name
+              </Label>
+              <Input
+                id="mother-name"
+                className={INPUT_CLASS}
+                value={draft.mother.name}
+                onChange={(event) =>
+                  patchDraft({
+                    mother: { ...draft.mother, name: event.target.value },
+                  })
+                }
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="mother-phone" className={LABEL_CLASS}>
+                Mother&apos;s telephone
+              </Label>
+              <Input
+                id="mother-phone"
+                className={INPUT_CLASS}
+                value={draft.mother.phone}
+                onChange={(event) =>
+                  patchDraft({
+                    mother: { ...draft.mother, phone: event.target.value },
+                  })
+                }
+              />
+            </div>
+            <div className="space-y-2 sm:col-span-2">
+              <Label htmlFor="mother-phone-2" className={LABEL_CLASS}>
+                Mother&apos;s second telephone
+              </Label>
+              <Input
+                id="mother-phone-2"
+                className={INPUT_CLASS}
+                value={draft.mother.secondaryPhone ?? ""}
+                onChange={(event) =>
+                  patchDraft({
+                    mother: {
+                      ...draft.mother,
+                      secondaryPhone: event.target.value,
+                    },
+                  })
+                }
+              />
+            </div>
+            <FieldError message={fieldErrors.mother} />
+          </div>
+        ) : null}
+
+        <div className="space-y-2">
+          <Label htmlFor="contents" className={LABEL_CLASS}>
+            Contents
+          </Label>
+          <select
+            id="contents"
+            className={cn(
+              INPUT_CLASS,
+              "w-full rounded-xl border border-bb-gray-300 bg-bb-white px-3 dark:border-bb-gray-600 dark:bg-card",
+            )}
+            value={draft.contents}
+            onChange={(event) => patchDraft({ contents: event.target.value })}
+          >
+            {[
+              draft.contents,
+              ...contentsOptions.filter((name) => name !== draft.contents),
+            ].map((name) => (
+              <option key={name} value={name}>
+                {name}
+              </option>
+            ))}
+          </select>
+          <FieldError message={fieldErrors.contents} />
+        </div>
+
+        <fieldset className="space-y-2">
+          <legend className={LABEL_CLASS}>Service areas</legend>
+          <div className="flex flex-wrap gap-3">
+            {serviceAreas.map((area) => (
+              <label
+                key={area.code}
+                className="flex min-h-11 items-center gap-3 rounded-xl px-1 text-lg text-bb-gray-900 dark:text-bb-gray-100"
+              >
+                <input
+                  type="checkbox"
+                  className="size-5 accent-bb-cta"
+                  checked={draft.serviceAreas.includes(area.code)}
+                  onChange={(event) => {
+                    if (event.target.checked) {
+                      patchDraft({
+                        serviceAreas: [...draft.serviceAreas, area.code],
+                      });
+                      return;
+                    }
+
+                    patchDraft({
+                      serviceAreas: draft.serviceAreas.filter(
+                        (code) => code !== area.code,
+                      ),
+                    });
+                  }}
+                />
+                {area.name}
+              </label>
+            ))}
+          </div>
+          <FieldError message={fieldErrors.serviceAreas} />
+        </fieldset>
+
+        <div className="space-y-2">
+          <Label htmlFor="scheduled-collection" className={LABEL_CLASS}>
+            Arranged collection
+          </Label>
+          <Input
+            id="scheduled-collection"
+            type="datetime-local"
+            className={INPUT_CLASS}
+            value={draft.scheduledCollectionAt}
+            onChange={(event) =>
+              patchDraft({ scheduledCollectionAt: event.target.value })
+            }
+          />
+        </div>
+      </section>
+
+      <section
+        id={collectionId}
+        className={SECTION_CLASS}
+        aria-labelledby={`${collectionId}-heading`}
+      >
+        <h2
+          id={`${collectionId}-heading`}
+          className="text-xl font-bold text-bb-gray-900 dark:text-bb-gray-100"
+        >
+          Collection
+        </h2>
+        <PlaceLocationField
+          id="edit-collection-place"
+          label="Collect from"
+          value={draft.collection}
+          onChange={(value) => {
+            if (!value) {
+              return;
+            }
+            patchDraft({
+              collection: {
+                ...value,
+                notes: draft.collection.notes,
+              },
+            });
+          }}
+          error={fieldErrors.collection}
+        />
+        <div className="space-y-2">
+          <Label htmlFor="collection-notes" className={LABEL_CLASS}>
+            Collection instructions
+          </Label>
+          <Textarea
+            id="collection-notes"
+            className="min-h-24 text-lg"
+            value={draft.collection.notes ?? ""}
+            onChange={(event) =>
+              patchDraft({
+                collection: {
+                  ...draft.collection,
+                  notes: event.target.value,
+                },
+              })
+            }
+          />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="estimated-collection" className={LABEL_CLASS}>
+            Estimated collection
+          </Label>
+          <Input
+            id="estimated-collection"
+            type="datetime-local"
+            className={INPUT_CLASS}
+            value={draft.estimatedCollectionAt}
+            onChange={(event) =>
+              patchDraft({ estimatedCollectionAt: event.target.value })
+            }
+          />
+        </div>
+        {draft.collectionRecord ? (
+          <div className="space-y-4 rounded-xl bg-bb-gray-50 p-4 dark:bg-muted/40">
+            <p className="text-base font-semibold text-bb-gray-900 dark:text-bb-gray-100">
+              Recorded collection
+            </p>
+            <label className="flex min-h-11 items-center gap-3 text-lg">
+              <input
+                type="checkbox"
+                className="size-5 accent-bb-cta"
+                checked={draft.collectionRecord.contentsConfirmed}
+                onChange={(event) =>
+                  patchDraft({
+                    collectionRecord: {
+                      ...draft.collectionRecord!,
+                      contentsConfirmed: event.target.checked,
+                    },
+                  })
+                }
+              />
+              Contents confirmed
+            </label>
+            <div className="space-y-2">
+              <Label htmlFor="receipt-number" className={LABEL_CLASS}>
+                Job receipt number
+              </Label>
+              <Input
+                id="receipt-number"
+                className={INPUT_CLASS}
+                value={draft.collectionRecord.receiptNumber}
+                onChange={(event) =>
+                  patchDraft({
+                    collectionRecord: {
+                      ...draft.collectionRecord!,
+                      receiptNumber: event.target.value,
+                    },
+                  })
+                }
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="collected-at-edit" className={LABEL_CLASS}>
+                Actual collection time
+              </Label>
+              <Input
+                id="collected-at-edit"
+                type="datetime-local"
+                className={INPUT_CLASS}
+                value={draft.collectionRecord.collectedAt}
+                onChange={(event) =>
+                  patchDraft({
+                    collectionRecord: {
+                      ...draft.collectionRecord!,
+                      collectedAt: event.target.value,
+                    },
+                  })
+                }
+              />
+            </div>
+          </div>
+        ) : null}
+      </section>
+
+      <section
+        id={deliveryId}
+        className={SECTION_CLASS}
+        aria-labelledby={`${deliveryId}-heading`}
+      >
+        <h2
+          id={`${deliveryId}-heading`}
+          className="text-xl font-bold text-bb-gray-900 dark:text-bb-gray-100"
+        >
+          Delivery
+        </h2>
+        <PlaceLocationField
+          id="edit-delivery-place"
+          label="Deliver to"
+          value={draft.delivery}
+          onChange={(value) => {
+            if (!value) {
+              return;
+            }
+            patchDraft({
+              delivery: {
+                ...value,
+                notes: draft.delivery.notes,
+              },
+            });
+          }}
+          error={fieldErrors.delivery}
+        />
+        <div className="space-y-2">
+          <Label htmlFor="delivery-notes" className={LABEL_CLASS}>
+            Delivery instructions
+          </Label>
+          <Textarea
+            id="delivery-notes"
+            className="min-h-24 text-lg"
+            value={draft.delivery.notes ?? ""}
+            onChange={(event) =>
+              patchDraft({
+                delivery: {
+                  ...draft.delivery,
+                  notes: event.target.value,
+                },
+              })
+            }
+          />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="estimated-delivery" className={LABEL_CLASS}>
+            Estimated delivery
+          </Label>
+          <Input
+            id="estimated-delivery"
+            type="datetime-local"
+            className={INPUT_CLASS}
+            value={draft.estimatedDeliveryAt}
+            onChange={(event) =>
+              patchDraft({ estimatedDeliveryAt: event.target.value })
+            }
+          />
+        </div>
+        {draft.deliveryRecord ? (
+          <div className="space-y-4 rounded-xl bg-bb-gray-50 p-4 dark:bg-muted/40">
+            <p className="text-base font-semibold text-bb-gray-900 dark:text-bb-gray-100">
+              Recorded delivery
+            </p>
+            <label className="flex min-h-11 items-center gap-3 text-lg">
+              <input
+                type="checkbox"
+                className="size-5 accent-bb-cta"
+                checked={draft.deliveryRecord.noRecipient}
+                onChange={(event) =>
+                  patchDraft({
+                    deliveryRecord: {
+                      ...draft.deliveryRecord!,
+                      noRecipient: event.target.checked,
+                      recipient: event.target.checked
+                        ? ""
+                        : draft.deliveryRecord!.recipient,
+                    },
+                  })
+                }
+              />
+              No person or recipient
+            </label>
+            <div className="space-y-2">
+              <Label htmlFor="recipient-edit" className={LABEL_CLASS}>
+                Recipient
+              </Label>
+              <Input
+                id="recipient-edit"
+                className={INPUT_CLASS}
+                disabled={draft.deliveryRecord.noRecipient}
+                value={draft.deliveryRecord.recipient}
+                onChange={(event) =>
+                  patchDraft({
+                    deliveryRecord: {
+                      ...draft.deliveryRecord!,
+                      recipient: event.target.value,
+                    },
+                  })
+                }
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="delivered-at-edit" className={LABEL_CLASS}>
+                Actual delivery time
+              </Label>
+              <Input
+                id="delivered-at-edit"
+                type="datetime-local"
+                className={INPUT_CLASS}
+                value={draft.deliveryRecord.deliveredAt}
+                onChange={(event) =>
+                  patchDraft({
+                    deliveryRecord: {
+                      ...draft.deliveryRecord!,
+                      deliveredAt: event.target.value,
+                    },
+                  })
+                }
+              />
+            </div>
+          </div>
+        ) : null}
+      </section>
+
+      {needsReason ? (
+        <section className={SECTION_CLASS}>
+          <div className="space-y-2">
+            <Label htmlFor="correction-reason" className={LABEL_CLASS}>
+              Why are you correcting a recorded value?
+            </Label>
+            <Textarea
+              id="correction-reason"
+              className="min-h-24 text-lg"
+              value={draft.correctionReason}
+              onChange={(event) =>
+                patchDraft({ correctionReason: event.target.value })
+              }
+            />
+            <FieldError message={fieldErrors.correctionReason} />
+          </div>
+        </section>
+      ) : null}
+
+      {saveError ? (
+        <p role="alert" className="text-base font-medium text-bb-error">
+          {saveError}
+        </p>
+      ) : null}
+
+      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-bb-gray-200 bg-bb-white/95 px-4 py-4 backdrop-blur dark:border-bb-gray-700 dark:bg-card/95">
+        <div className="mx-auto flex max-w-3xl flex-wrap gap-3">
+          <Button
+            type="button"
+            className="min-h-12 flex-1 bg-bb-cta text-lg text-bb-white hover:bg-bb-cta/90 dark:bg-bb-cta"
+            disabled={!dirty || isSaving}
+            onClick={() => void handleSave()}
+          >
+            {isSaving ? "Saving…" : "Save changes"}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-12 flex-1 text-lg"
+            disabled={isSaving}
+            render={<Link to={backTo} />}
+            nativeButton={false}
+          >
+            Cancel
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}

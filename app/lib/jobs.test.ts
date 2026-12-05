@@ -21,6 +21,9 @@ import {
   isRelayJob,
   isStaleJobError,
   jobAttentionLabel,
+  jobCardActionLabel,
+  jobCardRelevantTime,
+  jobCardRiderSummary,
   jobErrorMessage,
   needsMotherContact,
   orderActiveJobsForBoard,
@@ -520,6 +523,199 @@ describe("needsMotherContact", () => {
     expect(
       needsMotherContact({ ...unscheduledMilk, status: "Allocated" }),
     ).toBe(false);
+  });
+});
+
+describe("jobCardActionLabel", () => {
+  const base = {
+    id: "job-1",
+    reference: "JB-0001",
+    status: "New",
+    sender: { name: "Caller", phone: "029 0000 0000" },
+    collection: COLLECTION,
+    delivery: DELIVERY,
+    contents: "Samples",
+    serviceAreas: ["E"],
+    createdAt: "2026-08-29T10:00:00.000Z",
+    allowedActions: ["allocate", "cancel", "relay"] as const,
+  } satisfies DeliveryJob;
+
+  it("labels the clear next step from allowed actions", () => {
+    expect(jobCardActionLabel(base)).toBe("Assign rider");
+    expect(
+      jobCardActionLabel({
+        ...base,
+        status: "Allocated",
+        allowedActions: ["collect", "cancel"],
+      }),
+    ).toBe("Record collection");
+    expect(
+      jobCardActionLabel({
+        ...base,
+        status: "Collected",
+        allowedActions: ["deliver", "cancel"],
+      }),
+    ).toBe("Record delivery");
+  });
+
+  it("says Arrange collection when the API flags an unscheduled milk job", () => {
+    const milk: DeliveryJob = {
+      ...base,
+      jobType: "milk",
+      needsMotherContact: true,
+      scheduledCollectionAt: null,
+      allowedActions: ["allocate", "cancel", "relay"],
+    };
+    expect(jobCardActionLabel(milk)).toBe("Arrange collection");
+    expect(
+      jobCardActionLabel({
+        ...milk,
+        needsMotherContact: undefined,
+      }),
+    ).toBe("Assign rider");
+  });
+
+  it("stays neutral for finished, waiting, or unclear jobs", () => {
+    expect(
+      jobCardActionLabel({ ...base, status: "Delivered", allowedActions: [] }),
+    ).toBe("View job");
+    expect(
+      jobCardActionLabel({ ...base, status: "Cancelled", allowedActions: [] }),
+    ).toBe("View job");
+    expect(
+      jobCardActionLabel({
+        ...base,
+        status: "Collected",
+        waitingForLeg: 1,
+        allowedActions: ["deliver", "cancel"],
+      }),
+    ).toBe("View job");
+    expect(
+      jobCardActionLabel({
+        ...base,
+        isRelay: true,
+        allowedActions: ["cancel"],
+        legs: [{ ...base, id: "leg-1", reference: "JB-0001-1" }],
+      }),
+    ).toBe("View relay legs");
+    expect(jobCardActionLabel({ ...base, allowedActions: ["cancel"] })).toBe(
+      "View job",
+    );
+  });
+});
+
+describe("jobCardRelevantTime", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const base = {
+    id: "job-1",
+    reference: "JB-0001",
+    status: "New",
+    sender: { name: "Caller", phone: "029 0000 0000" },
+    collection: COLLECTION,
+    delivery: DELIVERY,
+    contents: "Samples",
+    serviceAreas: ["E"],
+    createdAt: "2026-08-29T10:00:00.000Z",
+  } satisfies DeliveryJob;
+
+  it("prefers recorded, then arranged, then created times with labels", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 7, 29, 18, 0));
+    // Local timestamps (no "Z") so labels stay the same in any timezone.
+    const localBase = { ...base, createdAt: "2026-08-29T10:00:00" };
+
+    expect(
+      jobCardRelevantTime({
+        ...localBase,
+        status: "Delivered",
+        deliveryRecord: {
+          recipient: "Ward",
+          noRecipient: false,
+          deliveredAt: "2026-08-29T15:10:00",
+        },
+      }),
+    ).toEqual({ meaning: "Delivered", value: "15:10" });
+    expect(
+      jobCardRelevantTime({
+        ...localBase,
+        status: "Collected",
+        collectionRecord: {
+          contentsConfirmed: true,
+          receiptNumber: "JB-0001",
+          collectedAt: "2026-08-29T14:30:00",
+        },
+      }),
+    ).toEqual({ meaning: "Collected", value: "14:30" });
+    expect(
+      jobCardRelevantTime({
+        ...localBase,
+        scheduledCollectionAt: "2026-08-29T14:30:00",
+      }),
+    ).toEqual({ meaning: "Arranged collection", value: "Sat 29 Aug, 14:30" });
+    expect(jobCardRelevantTime(localBase)).toEqual({
+      meaning: "Created",
+      value: "Today, 10:00",
+    });
+  });
+
+  it("uses an estimate before creation when nothing is arranged", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 7, 29, 18, 0));
+
+    expect(
+      jobCardRelevantTime({
+        ...base,
+        createdAt: "2026-08-29T10:00:00",
+        estimatedCollectionAt: "2026-08-29T21:00:00",
+        scheduledCollectionAt: "not a date",
+      }),
+    ).toEqual({
+      meaning: "Estimated collection",
+      value: "Today, 21:00",
+    });
+  });
+});
+
+describe("jobCardRiderSummary", () => {
+  const base = {
+    id: "job-1",
+    reference: "JB-0001",
+    status: "New",
+    sender: { name: "Caller", phone: "029 0000 0000" },
+    collection: COLLECTION,
+    delivery: DELIVERY,
+    contents: "Samples",
+    serviceAreas: ["E"],
+    createdAt: null,
+  } satisfies DeliveryJob;
+
+  it("names the rider, summarises a relay, or says no rider assigned", () => {
+    expect(
+      jobCardRiderSummary({
+        ...base,
+        allocatedRider: {
+          id: "1",
+          name: "Alex Morgan",
+          shiftId: "s1",
+          allocatedAt: null,
+        },
+      }),
+    ).toBe("Rider: Alex Morgan");
+    expect(
+      jobCardRiderSummary({
+        ...base,
+        isRelay: true,
+        legs: [
+          { ...base, id: "leg-1" },
+          { ...base, id: "leg-2" },
+        ],
+      }),
+    ).toBe("Relay · 2 legs");
+    expect(jobCardRiderSummary({ ...base, isRelay: true })).toBe("Relay");
+    expect(jobCardRiderSummary(base)).toBe("No rider assigned");
   });
 });
 

@@ -26,14 +26,43 @@ export type BikeAssignment = {
   mileageVarianceReason?: string;
 };
 
+/**
+ * Accepts a whole non-negative mileage, including grouped forms such as
+ * "15,234" or "15 234". Rejects decimals, signs, empty, and unsafe integers.
+ */
+export function parseMileageInput(value: string): number | null {
+  const cleaned = value.trim().replace(/[,\s]/g, "");
+  if (cleaned === "") {
+    return null;
+  }
+
+  if (!/^\d+$/.test(cleaned)) {
+    return null;
+  }
+
+  const numeric = Number(cleaned);
+  if (!Number.isSafeInteger(numeric)) {
+    return null;
+  }
+
+  return numeric;
+}
+
+/** "15,234" for display next to “Last recorded”. */
+export function formatMileageMiles(miles: number): string {
+  return miles.toLocaleString("en-GB");
+}
+
 const mileageFieldSchema = z
   .string()
   .trim()
   .min(1, "Enter the start mileage")
   .superRefine((value, ctx) => {
-    const numeric = Number(value);
-    if (!Number.isFinite(numeric) || numeric < 0) {
-      ctx.addIssue({ code: "custom", message: "Enter a valid mileage" });
+    if (parseMileageInput(value) === null) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Enter a whole number of miles, for example 15234",
+      });
     }
   });
 
@@ -42,7 +71,9 @@ export function bikesInRiderAreas(
   bikes: BikeOption[],
   rider: RiderOption | undefined,
 ): BikeOption[] {
-  if (!rider) return [];
+  if (!rider) {
+    return [];
+  }
 
   return bikes.filter(
     (bike) => bike.area !== undefined && rider.areas.includes(bike.area),
@@ -50,11 +81,15 @@ export function bikesInRiderAreas(
 }
 
 export function noBikesMessage(rider: RiderOption | undefined): string {
-  if (!rider) return "Select a rider to see the bikes in their area.";
-  if (rider.areas.length === 0) {
-    return "This rider has no area role in Three Rings, so no bike can be assigned.";
+  if (!rider) {
+    return "Choose a rider first to see bikes in their area.";
   }
-  return "No bikes are available in this rider's area.";
+
+  if (rider.areas.length === 0) {
+    return "This rider has no area role in Three Rings, so no bike can be assigned. You can still log them on without a bike.";
+  }
+
+  return "No bikes are available in this rider's area. You can log them on without a bike and assign one later.";
 }
 
 /** Requires a variance reason once the start mileage differs from `bike.lastRecordedMileage`. */
@@ -67,10 +102,10 @@ function createBikeAssignmentSchema(bikes: BikeOption[]) {
     })
     .superRefine((data, ctx) => {
       const bike = bikes.find((candidate) => candidate.id === data.bikeId);
-      const startMileageValue = Number(data.startMileage);
+      const startMileageValue = parseMileageInput(data.startMileage);
       if (
         bike &&
-        Number.isFinite(startMileageValue) &&
+        startMileageValue !== null &&
         startMileageValue !== bike.lastRecordedMileage &&
         data.mileageVarianceReason.trim() === ""
       ) {
@@ -88,7 +123,8 @@ function createBikeAssignmentSchema(bikes: BikeOption[]) {
  * from the rider's areas, its prefilled start mileage and the variance reason.
  *
  * With `optional` set, leaving the bike empty is valid (`assignment` is null
- * and `isValid` is true); otherwise a bike is required.
+ * and `isValid` is true); otherwise a bike is required. Log-on “Assign a bike
+ * now” must pass `optional: false` so an empty bike is never treated as later.
  */
 export function useBikeAssignment({
   bikes,
@@ -102,14 +138,16 @@ export function useBikeAssignment({
   const [bikeId, setBikeId] = useState<string | null>(null);
   const [startMileage, setStartMileage] = useState("");
   const [varianceReason, setVarianceReason] = useState("");
+  const [clearedBikeNotice, setClearedBikeNotice] = useState<string | null>(
+    null,
+  );
 
   const riderBikes = bikesInRiderAreas(bikes, rider);
   const selectedBike = riderBikes.find((bike) => bike.id === bikeId);
-  const startMileageValue = Number(startMileage.trim());
+  const startMileageValue = parseMileageInput(startMileage);
   const hasVariance =
     !!selectedBike &&
-    startMileage.trim() !== "" &&
-    Number.isFinite(startMileageValue) &&
+    startMileageValue !== null &&
     startMileageValue !== selectedBike.lastRecordedMileage;
 
   const skipped = optional && !selectedBike;
@@ -120,12 +158,16 @@ export function useBikeAssignment({
   });
   const errors = skipped ? {} : fieldErrors(result);
   const isValid = skipped || result.success;
+  const parsedMileage =
+    result.success && selectedBike
+      ? parseMileageInput(result.data.startMileage)
+      : null;
   const assignment: BikeAssignment | null =
-    selectedBike && result.success
+    selectedBike && result.success && parsedMileage !== null
       ? {
           bikeId: selectedBike.id,
           bikeRegistration: selectedBike.registration,
-          startMileage: Number(result.data.startMileage),
+          startMileage: parsedMileage,
           mileageVarianceReason: hasVariance
             ? result.data.mileageVarianceReason.trim()
             : undefined,
@@ -136,6 +178,7 @@ export function useBikeAssignment({
     setBikeId(null);
     setStartMileage("");
     setVarianceReason("");
+    setClearedBikeNotice(null);
   }, []);
 
   /**
@@ -144,20 +187,36 @@ export function useBikeAssignment({
    * clearing the bike empties it. Re-choosing the same bike keeps any edit.
    */
   function selectBike(nextBikeId: string | null) {
-    if (nextBikeId === bikeId) return;
+    if (nextBikeId === bikeId) {
+      return;
+    }
 
     const nextBike = bikes.find((bike) => bike.id === nextBikeId);
     setBikeId(nextBikeId);
     setStartMileage(nextBike ? String(nextBike.lastRecordedMileage) : "");
     setVarianceReason("");
+    setClearedBikeNotice(null);
   }
 
   /** Drops the chosen bike unless it is in an area `nextRider` covers. */
   function keepBikeFor(nextRider: RiderOption | undefined) {
+    if (!bikeId) {
+      return;
+    }
+
     const stillValid = bikesInRiderAreas(bikes, nextRider).some(
       (bike) => bike.id === bikeId,
     );
-    if (!stillValid) selectBike(null);
+    if (stillValid) {
+      return;
+    }
+
+    const previousRegistration =
+      bikes.find((bike) => bike.id === bikeId)?.registration ?? "the bike";
+    selectBike(null);
+    setClearedBikeNotice(
+      `${previousRegistration} is not in this rider’s area, so it was cleared. Choose another bike, or assign a bike later.`,
+    );
   }
 
   return {
@@ -170,6 +229,7 @@ export function useBikeAssignment({
     errors,
     isValid,
     assignment,
+    clearedBikeNotice,
     setStartMileage,
     setVarianceReason,
     selectBike,

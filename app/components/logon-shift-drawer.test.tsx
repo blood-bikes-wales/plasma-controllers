@@ -1,8 +1,8 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
-import { LogonShiftDrawer } from "./logon-shift-drawer";
+import { LogonShiftDrawer, type LogonShiftInput } from "./logon-shift-drawer";
 
 const RIDERS = [
   { id: "r1", name: "Sarah Jones", areas: ["E"] },
@@ -28,11 +28,18 @@ const BIKES = [
   { id: "bk4", registration: "CF78 JKL", lastRecordedMileage: 4000 },
 ];
 
+const AREAS = [
+  { code: "E", name: "East" },
+  { code: "C", name: "Central" },
+  { code: "S", name: "South" },
+];
+
 function renderDrawer(
   overrides: Partial<Parameters<typeof LogonShiftDrawer>[0]> = {},
 ) {
-  const onLogon = vi.fn();
+  const onLogon = vi.fn(async (_input: LogonShiftInput) => {});
   const onOpenChange = vi.fn();
+  const onLoggedOn = vi.fn();
 
   render(
     <LogonShiftDrawer
@@ -40,12 +47,14 @@ function renderDrawer(
       onOpenChange={onOpenChange}
       riders={RIDERS}
       bikes={BIKES}
+      serviceAreas={AREAS}
       onLogon={onLogon}
+      onLoggedOn={onLoggedOn}
       {...overrides}
     />,
   );
 
-  return { onLogon, onOpenChange };
+  return { onLogon, onOpenChange, onLoggedOn };
 }
 
 async function selectOption(
@@ -53,438 +62,343 @@ async function selectOption(
   triggerName: string,
   optionName: string,
 ) {
-  await user.click(screen.getByRole("combobox", { name: triggerName }));
-  await user.click(await screen.findByRole("option", { name: optionName }));
+  const field = screen.getByRole("combobox", { name: triggerName });
+  await user.click(field);
+  await user.clear(field);
+  const query = optionName.split(/\s+/)[0] ?? optionName;
+  await user.type(field, query);
+  await user.click(
+    await screen.findByRole("option", { name: optionName }, { timeout: 3000 }),
+  );
+}
+
+async function chooseTiming(
+  user: ReturnType<typeof userEvent.setup>,
+  label: RegExp,
+) {
+  await user.click(screen.getByRole("radio", { name: label }));
 }
 
 describe("LogonShiftDrawer", () => {
-  it("renders the logon form when open", () => {
+  it("renders without errors or an expanded rider directory", () => {
     renderDrawer();
 
     expect(
       screen.getByRole("heading", { name: "Log on rider", level: 2 }),
     ).toBeInTheDocument();
-    expect(screen.getByLabelText("Rider")).toBeInTheDocument();
-    expect(screen.getByLabelText("Bike")).toBeInTheDocument();
+    expect(
+      screen.getByText("Start a rider’s shift. Assign a bike now or later."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("option")).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(
+      screen.queryByLabelText("Start mileage (miles)"),
+    ).not.toBeInTheDocument();
   });
 
-  it("hides the mileage fields until a bike is chosen", async () => {
-    const user = userEvent.setup();
-    renderDrawer();
-
-    expect(screen.queryByLabelText("Start mileage")).not.toBeInTheDocument();
-
-    await selectOption(user, "Rider", "Sarah Jones");
-    expect(screen.queryByLabelText("Start mileage")).not.toBeInTheDocument();
-
-    await selectOption(user, "Bike", "CF12 ABC");
-    expect(screen.getByLabelText("Start mileage")).toBeInTheDocument();
-  });
-
-  it("enables Log on with only a rider chosen and submits no bike", async () => {
+  it("requires an explicit timing choice and does not treat an empty bike as later", async () => {
     const user = userEvent.setup();
     const { onLogon } = renderDrawer();
 
-    const submitButton = screen.getByRole("button", { name: "Log on" });
-    expect(submitButton).toBeDisabled();
+    await selectOption(user, "Rider", "Sarah Jones");
+    await user.click(screen.getByRole("button", { name: "Log on rider" }));
+
+    expect(await screen.findByText("There is a problem")).toBeInTheDocument();
+    expect(
+      screen.getAllByText("Choose when you will assign a bike").length,
+    ).toBeGreaterThan(0);
+    expect(onLogon).not.toHaveBeenCalled();
+  });
+
+  it("logs on without a bike when later is chosen, omitting bike fields from the request", async () => {
+    const user = userEvent.setup();
+    const { onLogon, onOpenChange, onLoggedOn } = renderDrawer();
 
     await selectOption(user, "Rider", "Sarah Jones");
-    expect(submitButton).toBeEnabled();
+    await chooseTiming(user, /Assign a bike later/);
 
-    await user.click(submitButton);
+    expect(
+      screen.getByText(/on duty with no bike assigned/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByLabelText("Bike registration"),
+    ).not.toBeInTheDocument();
 
-    expect(onLogon).toHaveBeenCalledTimes(1);
-    expect(onLogon.mock.calls[0][0]).toStrictEqual({
+    await user.click(
+      screen.getByRole("button", { name: "Log on without a bike" }),
+    );
+
+    await waitFor(() => expect(onLogon).toHaveBeenCalledTimes(1));
+    expect(onLogon).toHaveBeenCalledWith({
+      riderId: "r1",
+      riderName: "Sarah Jones",
+    });
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(onLoggedOn).toHaveBeenCalledWith({
       riderId: "r1",
       riderName: "Sarah Jones",
     });
   });
 
-  it("disables Log on until a chosen bike has a valid start mileage", async () => {
-    const user = userEvent.setup();
-    renderDrawer();
-
-    const submitButton = screen.getByRole("button", { name: "Log on" });
-    expect(submitButton).toBeDisabled();
-
-    await selectOption(user, "Rider", "Sarah Jones");
-    expect(screen.getByDisplayValue("Sarah Jones")).toBeInTheDocument();
-    expect(submitButton).toBeEnabled();
-
-    await selectOption(user, "Bike", "CF12 ABC");
-    expect(screen.getByDisplayValue("CF12 ABC")).toBeInTheDocument();
-    expect(submitButton).toBeEnabled();
-
-    await user.clear(screen.getByLabelText("Start mileage"));
-    expect(submitButton).toBeDisabled();
-
-    await user.type(screen.getByLabelText("Start mileage"), "15234");
-    expect(submitButton).toBeEnabled();
-  });
-
-  it("submits the logon details for a matching start mileage", async () => {
+  it("requires bike and mileage for now, and submits them together", async () => {
     const user = userEvent.setup();
     const { onLogon } = renderDrawer();
 
     await selectOption(user, "Rider", "Sarah Jones");
-    await selectOption(user, "Bike", "CF12 ABC");
-    await user.click(screen.getByRole("button", { name: "Log on" }));
+    await chooseTiming(user, /Assign a bike now/);
+    await user.click(screen.getByRole("button", { name: "Log on rider" }));
 
+    expect(
+      (await screen.findAllByText("Select a bike")).length,
+    ).toBeGreaterThan(0);
+    expect(onLogon).not.toHaveBeenCalled();
+
+    await user.click(
+      screen.getByRole("button", { name: "Show available bikes" }),
+    );
+    await user.click(await screen.findByRole("option", { name: "CF12 ABC" }));
+    await user.click(screen.getByRole("button", { name: "Log on rider" }));
+
+    await waitFor(() => expect(onLogon).toHaveBeenCalledTimes(1));
     expect(onLogon).toHaveBeenCalledWith({
       riderId: "r1",
       riderName: "Sarah Jones",
       bikeId: "bk1",
       bikeRegistration: "CF12 ABC",
       startMileage: 15234,
-      mileageVarianceReason: undefined,
     });
   });
 
-  it("requires a reason when the start mileage does not match the bike's last recorded mileage", async () => {
+  it("clears a previously filled now branch when switching to later", async () => {
     const user = userEvent.setup();
     const { onLogon } = renderDrawer();
 
     await selectOption(user, "Rider", "Sarah Jones");
-    await selectOption(user, "Bike", "CF12 ABC");
-    const mileageInput = screen.getByLabelText("Start mileage");
-    await user.clear(mileageInput);
-    await user.type(mileageInput, "16000");
+    await chooseTiming(user, /Assign a bike now/);
+    await user.click(
+      screen.getByRole("button", { name: "Show available bikes" }),
+    );
+    await user.click(await screen.findByRole("option", { name: "CF12 ABC" }));
+    expect(screen.getByLabelText("Start mileage (miles)")).toHaveValue("15234");
+
+    await chooseTiming(user, /Assign a bike later/);
+    await user.click(
+      screen.getByRole("button", { name: "Log on without a bike" }),
+    );
+
+    await waitFor(() => expect(onLogon).toHaveBeenCalledTimes(1));
+    expect(onLogon).toHaveBeenCalledWith({
+      riderId: "r1",
+      riderName: "Sarah Jones",
+    });
+  });
+
+  it("accepts grouped mileage and requires a variance reason when it differs", async () => {
+    const user = userEvent.setup();
+    const { onLogon } = renderDrawer();
+
+    await selectOption(user, "Rider", "Sarah Jones");
+    await chooseTiming(user, /Assign a bike now/);
+    await user.click(
+      screen.getByRole("button", { name: "Show available bikes" }),
+    );
+    await user.click(await screen.findByRole("option", { name: "CF12 ABC" }));
+
+    const mileage = screen.getByLabelText("Start mileage (miles)");
+    await user.clear(mileage);
+    await user.type(mileage, "16,000");
 
     expect(
-      screen.getByText(/does not match this bike's last recorded mileage/i),
+      screen.getByText(/does not match this bike.s last recorded mileage/i),
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Log on" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Log on rider" }));
+    expect(
+      (await screen.findAllByText("Enter a reason for the mileage difference"))
+        .length,
+    ).toBeGreaterThan(0);
 
     await user.type(
       screen.getByLabelText("Reason for the mileage difference"),
       "Odometer reset after a repair",
     );
-    const submitButton = screen.getByRole("button", { name: "Log on" });
-    expect(submitButton).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "Log on rider" }));
 
-    await user.click(submitButton);
-    expect(onLogon).toHaveBeenCalledWith({
-      riderId: "r1",
-      riderName: "Sarah Jones",
-      bikeId: "bk1",
-      bikeRegistration: "CF12 ABC",
-      startMileage: 16000,
-      mileageVarianceReason: "Odometer reset after a repair",
-    });
-  });
-
-  describe("start mileage prefill", () => {
-    it("prefills the last recorded mileage and drops the helper line", async () => {
-      const user = userEvent.setup();
-      renderDrawer();
-
-      await selectOption(user, "Rider", "Emma Williams");
-      expect(screen.queryByLabelText("Start mileage")).not.toBeInTheDocument();
-
-      await selectOption(user, "Bike", "CF12 ABC");
-
-      expect(screen.getByLabelText("Start mileage")).toHaveValue(15234);
-      expect(
-        screen.queryByText(/Last recorded mileage/),
-      ).not.toBeInTheDocument();
-      expect(
-        screen.queryByText(/does not match this bike's last recorded mileage/i),
-      ).not.toBeInTheDocument();
-    });
-
-    it("replaces the mileage when the bike changes", async () => {
-      const user = userEvent.setup();
-      renderDrawer({
-        riders: [{ id: "r5", name: "Gwen Hughes", areas: ["E", "S"] }],
-      });
-
-      await selectOption(user, "Rider", "Gwen Hughes");
-      await selectOption(user, "Bike", "CF12 ABC");
-      expect(screen.getByLabelText("Start mileage")).toHaveValue(15234);
-
-      await user.click(screen.getAllByRole("button", { name: "Change" })[1]);
-      await selectOption(user, "Bike", "CF56 GHI");
-
-      expect(screen.getByLabelText("Start mileage")).toHaveValue(22110);
-    });
-
-    it("clears the mileage when the rider change drops the bike", async () => {
-      const user = userEvent.setup();
-      renderDrawer();
-
-      await selectOption(user, "Rider", "Sarah Jones");
-      await selectOption(user, "Bike", "CF12 ABC");
-      expect(screen.getByLabelText("Start mileage")).toHaveValue(15234);
-
-      await user.click(screen.getAllByRole("button", { name: "Change" })[0]);
-      await selectOption(user, "Rider", "Mark Evans");
-
-      expect(screen.queryByLabelText("Start mileage")).not.toBeInTheDocument();
-    });
-
-    it("still asks for a reason and submits an edited prefilled value", async () => {
-      const user = userEvent.setup();
-      const { onLogon } = renderDrawer();
-
-      await selectOption(user, "Rider", "Sarah Jones");
-      await selectOption(user, "Bike", "CF12 ABC");
-
-      const mileageInput = screen.getByLabelText("Start mileage");
-      await user.clear(mileageInput);
-      await user.type(mileageInput, "16000");
-
-      expect(
-        screen.getByText(/does not match this bike's last recorded mileage/i),
-      ).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "Log on" })).toBeDisabled();
-
-      await user.type(
-        screen.getByLabelText("Reason for the mileage difference"),
-        "Odometer reset",
-      );
-      await user.click(screen.getByRole("button", { name: "Log on" }));
-
-      expect(onLogon).toHaveBeenCalledWith({
-        riderId: "r1",
-        riderName: "Sarah Jones",
-        bikeId: "bk1",
-        bikeRegistration: "CF12 ABC",
+    await waitFor(() => expect(onLogon).toHaveBeenCalledTimes(1));
+    expect(onLogon).toHaveBeenCalledWith(
+      expect.objectContaining({
         startMileage: 16000,
-        mileageVarianceReason: "Odometer reset",
-      });
-    });
+        mileageVarianceReason: "Odometer reset after a repair",
+      }),
+    );
   });
 
-  describe("bikes in the rider's area", () => {
-    async function bikeOptionNames(user: ReturnType<typeof userEvent.setup>) {
-      await user.click(screen.getByRole("combobox", { name: "Bike" }));
-      const options = await screen.findAllByRole("option");
-      return options.map((option) => option.textContent);
-    }
+  it("rejects a decimal mileage on submit", async () => {
+    const user = userEvent.setup();
+    const { onLogon } = renderDrawer();
 
-    it("asks for a rider before offering any bikes", () => {
-      renderDrawer();
+    await selectOption(user, "Rider", "Sarah Jones");
+    await chooseTiming(user, /Assign a bike now/);
+    await user.click(
+      screen.getByRole("button", { name: "Show available bikes" }),
+    );
+    await user.click(await screen.findByRole("option", { name: "CF12 ABC" }));
+    const mileage = screen.getByLabelText("Start mileage (miles)");
+    await user.clear(mileage);
+    await user.type(mileage, "15.5");
+    await user.click(screen.getByRole("button", { name: "Log on rider" }));
 
-      expect(screen.getByRole("combobox", { name: "Bike" })).toBeDisabled();
-      expect(
-        screen.getByText("Select a rider to see the bikes in their area."),
-      ).toBeInTheDocument();
-    });
-
-    it("lists only bikes from the rider's area", async () => {
-      const user = userEvent.setup();
-      renderDrawer();
-
-      await selectOption(user, "Rider", "Sarah Jones");
-
-      expect(await bikeOptionNames(user)).toEqual(["CF12 ABC"]);
-    });
-
-    it("lists bikes from every area a multi-area rider covers", async () => {
-      const user = userEvent.setup();
-      renderDrawer();
-
-      await selectOption(user, "Rider", "Emma Williams");
-
-      expect(await bikeOptionNames(user)).toEqual(["CF12 ABC", "CF34 DEF"]);
-    });
-
-    it("never offers a bike with no area", async () => {
-      const user = userEvent.setup();
-      renderDrawer();
-
-      await selectOption(user, "Rider", "Emma Williams");
-
-      expect(await bikeOptionNames(user)).not.toContain("CF78 JKL");
-    });
-
-    it("clears a chosen bike when the rider changes to one who does not cover its area", async () => {
-      const user = userEvent.setup();
-      renderDrawer();
-
-      await selectOption(user, "Rider", "Sarah Jones");
-      await selectOption(user, "Bike", "CF12 ABC");
-      expect(screen.getByDisplayValue("CF12 ABC")).toBeInTheDocument();
-
-      await user.click(screen.getAllByRole("button", { name: "Change" })[0]);
-      await selectOption(user, "Rider", "Mark Evans");
-
-      expect(screen.queryByDisplayValue("CF12 ABC")).not.toBeInTheDocument();
-      expect(await bikeOptionNames(user)).toEqual(["CF56 GHI"]);
-    });
-
-    it("keeps a chosen bike when the new rider also covers its area", async () => {
-      const user = userEvent.setup();
-      renderDrawer();
-
-      await selectOption(user, "Rider", "Sarah Jones");
-      await selectOption(user, "Bike", "CF12 ABC");
-
-      await user.click(screen.getAllByRole("button", { name: "Change" })[0]);
-      await selectOption(user, "Rider", "Emma Williams");
-
-      expect(screen.getByDisplayValue("CF12 ABC")).toBeInTheDocument();
-    });
-
-    it("offers no bikes and explains why when the rider has no area role", async () => {
-      const user = userEvent.setup();
-      renderDrawer();
-
-      await selectOption(user, "Rider", "Priya Patel");
-
-      expect(screen.getByRole("combobox", { name: "Bike" })).toBeDisabled();
-      expect(
-        screen.getByText(
-          "This rider has no area role in Three Rings, so no bike can be assigned.",
-        ),
-      ).toBeInTheDocument();
-    });
-
-    it("says so when every bike in the rider's area is already on shift", async () => {
-      const user = userEvent.setup();
-      renderDrawer({ bikes: BIKES.filter((bike) => bike.area !== "E") });
-
-      await selectOption(user, "Rider", "Sarah Jones");
-
-      expect(
-        screen.getByText("No bikes are available in this rider's area."),
-      ).toBeInTheDocument();
-    });
+    expect(
+      (await screen.findAllByText(/whole number of miles/i)).length,
+    ).toBeGreaterThan(0);
+    expect(onLogon).not.toHaveBeenCalled();
   });
 
-  describe("last shift note", () => {
-    const NOTED_BIKES = [
-      {
-        id: "bk1",
-        registration: "CF12 ABC",
-        area: "E",
-        lastRecordedMileage: 15234,
-        lastShiftNote: "Rear brake feels soft",
-        lastShiftNoteAt: "2026-08-28T17:30:00.000Z",
-      },
-      {
-        id: "bk2",
-        registration: "CF34 DEF",
-        area: "E",
-        lastRecordedMileage: 9820,
-        lastShiftNote: null,
-        lastShiftNoteAt: null,
-      },
-      {
-        id: "bk3",
-        registration: "CF56 GHI",
-        area: "E",
-        lastRecordedMileage: 22110,
-        lastShiftNote: "Indicator bulb blown",
-        lastShiftNoteAt: "2026-08-27T12:00:00.000Z",
-      },
-    ];
-
-    it("shows no note card before a bike is chosen", async () => {
-      const user = userEvent.setup();
-      renderDrawer({ bikes: NOTED_BIKES });
-
-      await selectOption(user, "Rider", "Sarah Jones");
-
-      expect(screen.queryByTestId("last-shift-note")).not.toBeInTheDocument();
+  it("keeps the drawer open with the failure and blocks duplicate submits while pending", async () => {
+    const user = userEvent.setup();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
     });
-
-    it("shows the note and when it was left as soon as the bike is chosen", async () => {
-      const user = userEvent.setup();
-      renderDrawer({ bikes: NOTED_BIKES });
-
-      await selectOption(user, "Rider", "Sarah Jones");
-      await selectOption(user, "Bike", "CF12 ABC");
-
-      const card = screen.getByTestId("last-shift-note");
-      expect(card).toHaveTextContent("Note from the last shift on CF12 ABC");
-      expect(card).toHaveTextContent("Rear brake feels soft");
-      expect(card).toHaveTextContent(/Left /);
-      // Above the mileage field.
-      expect(
-        card.compareDocumentPosition(screen.getByLabelText("Start mileage")) &
-          Node.DOCUMENT_POSITION_FOLLOWING,
-      ).toBeTruthy();
+    const onLogon = vi.fn(async () => {
+      await gate;
+      throw new Error("Service unavailable");
     });
+    const onOpenChange = vi.fn();
+    renderDrawer({ onLogon, onOpenChange });
 
-    it("shows no card for a bike without a note", async () => {
-      const user = userEvent.setup();
-      renderDrawer({ bikes: NOTED_BIKES });
+    await selectOption(user, "Rider", "Priya Patel");
+    await chooseTiming(user, /Assign a bike later/);
+    await user.click(
+      screen.getByRole("button", { name: "Log on without a bike" }),
+    );
 
-      await selectOption(user, "Rider", "Sarah Jones");
-      await selectOption(user, "Bike", "CF34 DEF");
+    expect(await screen.findByText("Logging on…")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Logging on…" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Logging on…" }));
+    expect(onLogon).toHaveBeenCalledTimes(1);
 
-      expect(screen.queryByTestId("last-shift-note")).not.toBeInTheDocument();
-    });
-
-    it("swaps or hides the card when the bike changes", async () => {
-      const user = userEvent.setup();
-      renderDrawer({ bikes: NOTED_BIKES });
-
-      await selectOption(user, "Rider", "Sarah Jones");
-      await selectOption(user, "Bike", "CF12 ABC");
-      expect(screen.getByTestId("last-shift-note")).toHaveTextContent(
-        "Rear brake feels soft",
-      );
-
-      await user.click(screen.getAllByRole("button", { name: "Change" })[1]);
-      await selectOption(user, "Bike", "CF56 GHI");
-      const card = screen.getByTestId("last-shift-note");
-      expect(card).toHaveTextContent("Note from the last shift on CF56 GHI");
-      expect(card).toHaveTextContent("Indicator bulb blown");
-      expect(card).not.toHaveTextContent("Rear brake feels soft");
-
-      await user.click(screen.getAllByRole("button", { name: "Change" })[1]);
-      await selectOption(user, "Bike", "CF34 DEF");
-      expect(screen.queryByTestId("last-shift-note")).not.toBeInTheDocument();
-    });
+    release();
+    expect(await screen.findByText("Service unavailable")).toBeInTheDocument();
+    expect(onOpenChange).not.toHaveBeenCalledWith(false);
+    expect(screen.getByDisplayValue("Priya Patel")).toBeInTheDocument();
   });
 
-  it("calls onOpenChange when cancelled", async () => {
+  it("offers discard protection for Cancel after edits", async () => {
+    const user = userEvent.setup();
+    const { onOpenChange } = renderDrawer();
+
+    await selectOption(user, "Rider", "Sarah Jones");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(screen.getByText("You have unsaved changes")).toBeInTheDocument();
+    expect(onOpenChange).not.toHaveBeenCalledWith(false);
+
+    await user.click(screen.getByRole("button", { name: "Continue editing" }));
+    expect(
+      screen.queryByText("You have unsaved changes"),
+    ).not.toBeInTheDocument();
+    expect(screen.getByDisplayValue("Sarah Jones")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(screen.getByRole("button", { name: "Discard changes" }));
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("closes an untouched drawer immediately", async () => {
     const user = userEvent.setup();
     const { onOpenChange } = renderDrawer();
 
     await user.click(screen.getByRole("button", { name: "Cancel" }));
-
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
-  it("resets the form when closed and reopened", async () => {
+  it("shows the rider's area names and clears an incompatible bike with an explanation", async () => {
     const user = userEvent.setup();
-    const { rerender } = render(
-      <LogonShiftDrawer
-        open
-        onOpenChange={() => {}}
-        riders={RIDERS}
-        bikes={BIKES}
-        onLogon={() => {}}
-      />,
-    );
+    renderDrawer();
 
     await selectOption(user, "Rider", "Sarah Jones");
-    await selectOption(user, "Bike", "CF12 ABC");
-    expect(screen.getByLabelText("Start mileage")).toHaveValue(15234);
+    expect(screen.getByText("East area")).toBeInTheDocument();
 
-    rerender(
-      <LogonShiftDrawer
-        open={false}
-        onOpenChange={() => {}}
-        riders={RIDERS}
-        bikes={BIKES}
-        onLogon={() => {}}
-      />,
+    await chooseTiming(user, /Assign a bike now/);
+    await user.click(
+      screen.getByRole("button", { name: "Show available bikes" }),
     );
-    rerender(
-      <LogonShiftDrawer
-        open
-        onOpenChange={() => {}}
-        riders={RIDERS}
-        bikes={BIKES}
-        onLogon={() => {}}
-      />,
-    );
+    await user.click(await screen.findByRole("option", { name: "CF12 ABC" }));
 
-    expect(screen.queryByLabelText("Start mileage")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Log on" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Change rider" }));
+    await selectOption(user, "Rider", "Mark Evans");
+
+    expect(
+      screen.getByText(/is not in this rider’s area, so it was cleared/i),
+    ).toBeInTheDocument();
+    expect(screen.queryByDisplayValue("CF12 ABC")).not.toBeInTheDocument();
+  });
+
+  it("lists only bikes in the rider's areas and never opens the full list on focus alone", async () => {
+    const user = userEvent.setup();
+    renderDrawer();
+
+    await selectOption(user, "Rider", "Sarah Jones");
+    await chooseTiming(user, /Assign a bike now/);
+
+    await user.click(
+      screen.getByRole("combobox", { name: "Bike registration" }),
+    );
+    expect(screen.queryByRole("option")).not.toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", { name: "Show available bikes" }),
+    );
+    const options = await screen.findAllByRole("option");
+    expect(options.map((option) => option.textContent)).toEqual(["CF12 ABC"]);
+  });
+
+  it("shows the last shift note above mileage", async () => {
+    const user = userEvent.setup();
+    renderDrawer({
+      bikes: [
+        {
+          id: "bk1",
+          registration: "CF12 ABC",
+          area: "E",
+          lastRecordedMileage: 15234,
+          lastShiftNote: "Rear brake feels soft",
+          lastShiftNoteAt: "2026-08-28T17:30:00.000Z",
+        },
+      ],
+    });
+
+    await selectOption(user, "Rider", "Sarah Jones");
+    await chooseTiming(user, /Assign a bike now/);
+    await user.click(
+      screen.getByRole("button", { name: "Show available bikes" }),
+    );
+    await user.click(await screen.findByRole("option", { name: "CF12 ABC" }));
+
+    const card = screen.getByTestId("last-shift-note");
+    expect(card).toHaveTextContent("Rear brake feels soft");
+    expect(
+      card.compareDocumentPosition(
+        screen.getByLabelText("Start mileage (miles)"),
+      ) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(screen.getByText(/Last recorded: 15,234 miles/)).toBeInTheDocument();
+  });
+
+  it("does not log on when Enter is pressed in an ordinary input", async () => {
+    const user = userEvent.setup();
+    const { onLogon } = renderDrawer();
+
+    await selectOption(user, "Rider", "Sarah Jones");
+    await chooseTiming(user, /Assign a bike now/);
+    await user.click(
+      screen.getByRole("button", { name: "Show available bikes" }),
+    );
+    await user.click(await screen.findByRole("option", { name: "CF12 ABC" }));
+
+    await user.click(screen.getByLabelText("Start mileage (miles)"));
+    await user.keyboard("{Enter}");
+
+    expect(onLogon).not.toHaveBeenCalled();
   });
 });
