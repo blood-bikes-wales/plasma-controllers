@@ -1,4 +1,10 @@
-import { ArrowLeft, CalendarCheck, Phone } from "lucide-react";
+import {
+  ArrowLeft,
+  CalendarCheck,
+  FileText,
+  Package,
+  Phone,
+} from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
 import { z } from "zod";
@@ -6,19 +12,22 @@ import { AllocateJobForm } from "~/components/allocate-job-form";
 import { BereavementBadge } from "~/components/bereavement-badge";
 import { EstimatedTime } from "~/components/estimated-time";
 import { FieldError } from "~/components/field-error";
+import { JobEditHistory } from "~/components/job-edit-history";
 import { JobLegsPanel } from "~/components/job-legs-panel";
+import { JobStatusStepper } from "~/components/job-status-stepper";
 import { JobTypeLabel } from "~/components/job-type-label";
 import { MotherContactReminder } from "~/components/mother-contact-reminder";
 import { RelayJobForm } from "~/components/relay-job-form";
 import { SearchableSelectField } from "~/components/searchable-select-field";
 import { Badge } from "~/components/ui/badge";
 import { Button, buttonVariants } from "~/components/ui/button";
-import { Card, CardContent } from "~/components/ui/card";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import { Textarea } from "~/components/ui/textarea";
 import { useAuth } from "~/lib/auth";
 import { canManageJobs } from "~/lib/capabilities";
+import { jobEditPath, placeSubtitle, placeTitle } from "~/lib/job-edit";
+import { jobStatusBadgeClass } from "~/lib/job-status-style";
 import {
   allowedActionsForJob,
   type CollectJobPayload,
@@ -32,6 +41,8 @@ import {
   deliveryRecordText,
   displayJobReference,
   fetchJobById,
+  fetchJobEdits,
+  formatEstimatedTime,
   formatJobCreatedAt,
   formatJobDay,
   formatScheduledCollection,
@@ -39,6 +50,7 @@ import {
   getJobDate,
   isRelayJob,
   isStaleJobError,
+  type JobEdit,
   type JobMother,
   jobErrorMessage,
   needsMotherContact,
@@ -49,6 +61,11 @@ import {
   waitingForLegMessage,
 } from "~/lib/jobs";
 import { addressWithPostcode } from "~/lib/postcode";
+import {
+  fetchServiceAreas,
+  type ServiceAreaOption,
+  serviceAreaLabel,
+} from "~/lib/service-areas";
 import { type ActiveShift, fetchActiveShifts } from "~/lib/shifts";
 import { useCommitOnComplete } from "~/lib/use-commit-on-complete";
 import { useCommitTriggers, type Validation } from "~/lib/use-commit-triggers";
@@ -81,22 +98,6 @@ const deliverSchema = z
       });
     }
   });
-
-function statusBadgeClass(status: string) {
-  switch (status) {
-    case "New":
-      return "border-bb-status-pending-border bg-bb-white text-bb-gray-700 dark:bg-bb-gray-700 dark:text-bb-gray-100";
-    case "Allocated":
-    case "Collected":
-      return "border-bb-status-active-border bg-bb-status-active-bg text-bb-status-active-text dark:bg-bb-navy-light/30 dark:text-blue-200";
-    case "Delivered":
-      return "bg-bb-success-light text-bb-success dark:bg-bb-success/20 dark:text-green-300";
-    case "Cancelled":
-      return "bg-bb-error-light text-bb-error dark:bg-bb-error/20 dark:text-red-300";
-    default:
-      return "border-bb-gray-200 bg-bb-white text-bb-gray-700 dark:bg-bb-gray-700 dark:text-bb-gray-100";
-  }
-}
 
 /** A `tel:` target without the spaces, brackets and hyphens people type. */
 function telHref(phone: string): string {
@@ -161,47 +162,50 @@ function ArrangedCollection({ scheduledAt }: { scheduledAt: string }) {
   );
 }
 
-function JobRouteSummary({ job }: { job: DeliveryJob }) {
+function EditLink({ to, children }: { to: string; children: string }) {
   return (
-    <div className="flex gap-3">
-      <div className="flex flex-col items-center pt-1.5" aria-hidden="true">
-        <span className="size-2.5 shrink-0 rounded-full bg-bb-navy dark:bg-bb-navy-light" />
-        <span className="my-0.5 w-px flex-1 bg-bb-gray-300 dark:bg-bb-gray-500" />
-        <span className="size-2.5 shrink-0 rounded-full border-2 border-bb-navy bg-bb-white dark:border-bb-navy-light dark:bg-bb-gray-700" />
-      </div>
-      <div className="min-w-0 space-y-3">
-        <div>
-          <p className="text-sm font-medium text-bb-gray-900 dark:text-bb-gray-100">
-            {addressWithPostcode(
-              job.collection.address,
-              job.collection.postcode,
-            )}
-          </p>
-          <EstimatedTime
-            label="Estimated collection"
-            estimatedAt={job.estimatedCollectionAt}
-          />
-          {job.collection.notes ? (
-            <p className="text-sm text-bb-gray-600 dark:text-bb-gray-300">
-              {job.collection.notes}
-            </p>
-          ) : null}
-        </div>
-        <div>
-          <p className="text-sm font-medium text-bb-gray-900 dark:text-bb-gray-100">
-            {addressWithPostcode(job.delivery.address, job.delivery.postcode)}
-          </p>
-          <EstimatedTime
-            label="Estimated delivery"
-            estimatedAt={job.estimatedDeliveryAt}
-          />
-          {job.delivery.notes ? (
-            <p className="text-sm text-bb-gray-600 dark:text-bb-gray-300">
-              {job.delivery.notes}
-            </p>
-          ) : null}
-        </div>
-      </div>
+    <Link
+      to={to}
+      className="text-base font-semibold text-bb-cta underline-offset-2 hover:underline dark:text-primary"
+    >
+      {children}
+    </Link>
+  );
+}
+
+function PlaceBlock({ location }: { location: DeliveryJob["collection"] }) {
+  const title = placeTitle(location.address);
+  const subtitle = placeSubtitle(location.address, location.postcode);
+
+  return (
+    <div className="space-y-1">
+      <p className="text-lg font-bold text-bb-gray-900 dark:text-bb-gray-100">
+        {title || addressWithPostcode(location.address, location.postcode)}
+      </p>
+      {subtitle ? (
+        <p className="text-base text-bb-gray-600 dark:text-bb-gray-300">
+          {subtitle}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function DetailRow({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="grid gap-1 sm:grid-cols-[10rem_1fr] sm:gap-4">
+      <dt className="text-base text-bb-gray-500 dark:text-bb-gray-400">
+        {label}
+      </dt>
+      <dd className="text-lg font-semibold text-bb-gray-900 dark:text-bb-gray-100">
+        {children}
+      </dd>
     </div>
   );
 }
@@ -629,6 +633,8 @@ export default function JobDetailPage() {
 
   const [job, setJob] = useState<DeliveryJob | null>(null);
   const [shifts, setShifts] = useState<ActiveShift[]>([]);
+  const [edits, setEdits] = useState<JobEdit[]>([]);
+  const [serviceAreas, setServiceAreas] = useState<ServiceAreaOption[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -639,12 +645,16 @@ export default function JobDetailPage() {
   currentJobIdRef.current = jobId;
 
   const load = useCallback(async () => {
-    const [nextJob, nextShifts] = await Promise.all([
+    const [nextJob, nextShifts, nextEdits, areas] = await Promise.all([
       fetchJobById(jobId),
       fetchActiveShifts(),
+      fetchJobEdits(jobId).catch(() => [] as JobEdit[]),
+      fetchServiceAreas().catch(() => [] as ServiceAreaOption[]),
     ]);
     setJob(nextJob);
     setShifts(nextShifts);
+    setEdits(nextEdits);
+    setServiceAreas(areas);
   }, [jobId]);
 
   useEffect(() => {
@@ -818,28 +828,44 @@ export default function JobDetailPage() {
   }
 
   const allowed = allowedActionsForJob(job);
-  // Allocate stays allowed on an Allocated job (until it is collected), so the
-  // same form changes the rider. An API that does not allow it shows nothing.
   const allocateHeading =
-    job.status === "Allocated" ? "Change rider" : "Allocate rider";
+    job.status === "Allocated" ? "Change rider" : "Assign a rider";
   const waitingForLeg = waitingForLegMessage(job);
   const reference = displayJobReference(job);
   const createdLabel = formatJobCreatedAt(job.createdAt);
-  // Normal jobs are collected and delivered on one fixed day, so only the time
-  // is editable. Relay jobs (parent or leg) keep the date-and-time picker.
   const fixedJobDate = isRelayJob(job) ? null : getJobDate(job);
-  // The reminder is a controller's job: only roles that can manage jobs get it,
-  // and the API only sends the flag to them.
   const showMotherReminder = canManage && needsMotherContact(job);
-  // Only an upcoming collection reads as "arranged"; later statuses say nothing.
   const arrangedAt = upcomingCollectionAt(job);
+  const showAllocate = canManage && allowed.includes("allocate");
+  const showCollect = canManage && allowed.includes("collect");
+  const showDeliver = canManage && allowed.includes("deliver");
+  const showRelay = canManage && allowed.includes("relay");
+  const showCancel = canManage && allowed.includes("cancel");
+  let nextActionKey: "collect" | "deliver" | "allocate" | null = null;
+  if (showCollect) {
+    nextActionKey = "collect";
+  }
+  if (!showCollect && showDeliver) {
+    nextActionKey = "deliver";
+  }
+  if (!showCollect && !showDeliver && showAllocate) {
+    nextActionKey = "allocate";
+  }
+
+  function actionSectionClass(isNext: boolean) {
+    if (isNext) {
+      return "rounded-bb-card border-t-4 border-bb-navy bg-bb-white p-5 ring-1 ring-bb-gray-200 dark:border-bb-navy-light dark:bg-card dark:ring-bb-gray-700";
+    }
+
+    return "rounded-bb-card bg-bb-white p-5 ring-1 ring-bb-gray-200 dark:bg-card dark:ring-bb-gray-700";
+  }
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
+    <div className="mx-auto max-w-6xl space-y-6">
       <div>
         <Link
           to="/jobs"
-          className="inline-flex items-center gap-2 text-sm font-semibold text-bb-cta hover:underline dark:text-primary"
+          className="inline-flex items-center gap-2 text-base font-semibold text-bb-cta hover:underline dark:text-primary"
         >
           <ArrowLeft className="size-4" aria-hidden="true" />
           Back to jobs
@@ -852,15 +878,27 @@ export default function JobDetailPage() {
             {reference}
           </h1>
           {createdLabel ? (
-            <p className="mt-1 text-sm text-bb-gray-500 dark:text-bb-gray-400">
+            <p className="mt-1 text-base text-bb-gray-500 dark:text-bb-gray-400">
               Created {createdLabel}
             </p>
           ) : null}
         </div>
-        <Badge className={cn("shrink-0", statusBadgeClass(job.status))}>
-          {job.status}
-        </Badge>
+        <div className="flex flex-wrap items-center gap-3">
+          {canManage ? (
+            <Link
+              to={jobEditPath(job.id)}
+              className="inline-flex min-h-11 items-center rounded-lg border border-bb-gray-300 bg-bb-white px-4 text-base font-semibold text-bb-gray-900 hover:bg-bb-gray-50 dark:border-bb-gray-600 dark:bg-card dark:text-bb-gray-100 dark:hover:bg-muted/50"
+            >
+              Edit job
+            </Link>
+          ) : null}
+          <Badge className={cn("shrink-0", jobStatusBadgeClass(job.status))}>
+            {job.status}
+          </Badge>
+        </div>
       </header>
+
+      <JobStatusStepper job={job} />
 
       {showMotherReminder ? (
         <MotherContactReminder
@@ -874,161 +912,286 @@ export default function JobDetailPage() {
         <ArrangedCollection scheduledAt={arrangedAt} />
       ) : null}
 
-      <Card className="rounded-bb-card border-0 bg-bb-white py-5 shadow-none ring-1 ring-bb-gray-200 dark:bg-card dark:ring-bb-gray-700">
-        <CardContent className="space-y-5">
-          <div className="space-y-2">
-            <JobTypeLabel job={job} />
-            <BereavementBadge job={job} />
-          </div>
-          <JobRouteSummary job={job} />
-          {waitingForLeg ? (
-            <p className="text-sm font-medium text-bb-gray-700 dark:text-bb-gray-200">
-              {waitingForLeg}
-            </p>
-          ) : null}
-          {job.mother && !showMotherReminder ? (
-            <MotherContact mother={job.mother} />
-          ) : null}
-          <div className="space-y-1 text-sm text-bb-gray-600 dark:text-bb-gray-300">
-            <p>
-              <span className="font-medium text-bb-gray-900 dark:text-bb-gray-100">
-                Sender:
-              </span>{" "}
-              {job.sender.name}
-              {job.sender.organisation ? ` · ${job.sender.organisation}` : ""}
-            </p>
-            <p>
-              <span className="font-medium text-bb-gray-900 dark:text-bb-gray-100">
-                Contents:
-              </span>{" "}
-              {job.contents}
-            </p>
-          </div>
-          {job.allocatedRider ? (
-            <p className="text-sm text-bb-gray-600 dark:text-bb-gray-300">
-              <span className="font-medium text-bb-gray-900 dark:text-bb-gray-100">
-                Allocated rider:
-              </span>{" "}
-              {job.allocatedRider.name}
-            </p>
-          ) : null}
-          {job.collectionRecord ? (
-            <p
-              role="status"
-              className="text-sm text-bb-gray-600 dark:text-bb-gray-300"
-            >
-              {collectionRecordText(job.collectionRecord)}
-            </p>
-          ) : null}
-          {job.deliveryRecord ? (
-            <p
-              role="status"
-              className="text-sm text-bb-gray-600 dark:text-bb-gray-300"
-            >
-              {deliveryRecordText(job.deliveryRecord)}
-            </p>
-          ) : null}
-          {job.cancellation?.reason ? (
-            <p className="text-sm text-bb-error">
-              Cancelled: {job.cancellation.reason}
-            </p>
-          ) : null}
-          {job.isRelay && job.legs && job.legs.length > 0 ? (
-            <JobLegsPanel legs={job.legs} defaultExpanded />
-          ) : null}
-        </CardContent>
-      </Card>
-
       {actionError ? (
-        <p role="alert" className="text-sm font-medium text-bb-error">
+        <p role="alert" className="text-base font-medium text-bb-error">
           {actionError}
         </p>
       ) : null}
 
-      {canManage && allowed.includes("relay") ? (
-        <section
-          aria-label="Convert to relay"
-          className="rounded-bb-card bg-bb-white p-5 ring-1 ring-bb-gray-200 dark:bg-card dark:ring-bb-gray-700"
-        >
-          <h2 className="mb-4 text-lg font-bold text-bb-gray-900 dark:text-bb-gray-100">
-            Convert to relay
-          </h2>
-          <RelayJobForm
-            jobDate={getJobDate(job)}
-            isSubmitting={isSubmitting}
-            onSubmit={(payload) => runAction(() => relayJob(job.id, payload))}
-          />
-        </section>
-      ) : null}
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(18rem,1fr)]">
+        <div className="space-y-6">
+          <section className="rounded-bb-card bg-bb-white p-5 ring-1 ring-bb-gray-200 dark:bg-card dark:ring-bb-gray-700">
+            <h2 className="mb-4 text-xl font-bold text-bb-gray-900 dark:text-bb-gray-100">
+              Journey
+            </h2>
+            <div className="space-y-6">
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <p className="text-base text-bb-gray-500 dark:text-bb-gray-400">
+                    Collect from
+                  </p>
+                  {canManage ? (
+                    <EditLink to={jobEditPath(job.id, "collection")}>
+                      Edit collection
+                    </EditLink>
+                  ) : null}
+                </div>
+                <PlaceBlock location={job.collection} />
+                <EstimatedTime
+                  label="Estimated collection"
+                  estimatedAt={job.estimatedCollectionAt}
+                />
+                {job.collection.notes ? (
+                  <p className="flex gap-2 rounded-xl bg-bb-gray-50 px-3 py-3 text-base text-bb-gray-700 dark:bg-muted/40 dark:text-bb-gray-200">
+                    <FileText
+                      className="mt-0.5 size-5 shrink-0"
+                      aria-hidden="true"
+                    />
+                    <span>{job.collection.notes}</span>
+                  </p>
+                ) : null}
+                {job.collectionRecord ? (
+                  <p role="status" className="text-base text-bb-gray-600">
+                    {collectionRecordText(job.collectionRecord)}
+                  </p>
+                ) : null}
+              </div>
 
-      {canManage && allowed.includes("allocate") ? (
-        <section
-          aria-label={allocateHeading}
-          className="rounded-bb-card bg-bb-white p-5 ring-1 ring-bb-gray-200 dark:bg-card dark:ring-bb-gray-700"
-        >
-          <h2 className="mb-4 text-lg font-bold text-bb-gray-900 dark:text-bb-gray-100">
-            {allocateHeading}
-          </h2>
-          <AllocateJobForm
-            shifts={shifts}
-            currentShiftId={job.allocatedRider?.shiftId ?? null}
-            currentRiderName={job.allocatedRider?.name ?? null}
-            isSubmitting={isSubmitting}
-            onSubmit={allocateRider}
-          />
-        </section>
-      ) : null}
+              <div className="space-y-2 border-t border-bb-gray-100 pt-6 dark:border-bb-gray-700">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <p className="text-base text-bb-gray-500 dark:text-bb-gray-400">
+                    Deliver to
+                  </p>
+                  {canManage ? (
+                    <EditLink to={jobEditPath(job.id, "delivery")}>
+                      Edit delivery
+                    </EditLink>
+                  ) : null}
+                </div>
+                <PlaceBlock location={job.delivery} />
+                <EstimatedTime
+                  label="Estimated delivery"
+                  estimatedAt={job.estimatedDeliveryAt}
+                />
+                {job.delivery.notes ? (
+                  <p className="flex gap-2 rounded-xl bg-bb-gray-50 px-3 py-3 text-base text-bb-gray-700 dark:bg-muted/40 dark:text-bb-gray-200">
+                    <FileText
+                      className="mt-0.5 size-5 shrink-0"
+                      aria-hidden="true"
+                    />
+                    <span>{job.delivery.notes}</span>
+                  </p>
+                ) : null}
+                {job.deliveryRecord ? (
+                  <p role="status" className="text-base text-bb-gray-600">
+                    {deliveryRecordText(job.deliveryRecord)}
+                  </p>
+                ) : null}
+              </div>
+            </div>
+          </section>
 
-      {canManage && allowed.includes("collect") ? (
-        <section
-          aria-label="Record collection"
-          className="rounded-bb-card bg-bb-white p-5 ring-1 ring-bb-gray-200 dark:bg-card dark:ring-bb-gray-700"
-        >
-          <h2 className="mb-4 text-lg font-bold text-bb-gray-900 dark:text-bb-gray-100">
-            Record collection
-          </h2>
-          <CollectJobForm
-            key={job.id}
-            jobDate={fixedJobDate}
-            isSubmitting={isSubmitting}
-            onSubmit={(payload) => recordJobAction("collect", payload)}
-          />
-        </section>
-      ) : null}
+          <section className="rounded-bb-card bg-bb-white p-5 ring-1 ring-bb-gray-200 dark:bg-card dark:ring-bb-gray-700">
+            <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="text-xl font-bold text-bb-gray-900 dark:text-bb-gray-100">
+                Job details
+              </h2>
+              {canManage ? (
+                <EditLink to={jobEditPath(job.id, "details")}>
+                  Edit job details
+                </EditLink>
+              ) : null}
+            </div>
+            <div className="mb-4 space-y-2">
+              <JobTypeLabel job={job} />
+              <BereavementBadge job={job} />
+            </div>
+            <dl className="space-y-4">
+              <DetailRow label="Contents">{job.contents}</DetailRow>
+              <DetailRow label="Rider">
+                {job.allocatedRider?.name ?? "Not assigned"}
+              </DetailRow>
+              <DetailRow label="Caller">
+                <span>
+                  {job.sender.name}
+                  {job.sender.organisation
+                    ? `, ${job.sender.organisation}`
+                    : ""}
+                  {job.sender.phone ? (
+                    <>
+                      {", "}
+                      <a
+                        href={telHref(job.sender.phone)}
+                        className="font-semibold text-bb-cta underline dark:text-primary"
+                      >
+                        {job.sender.phone}
+                      </a>
+                    </>
+                  ) : null}
+                </span>
+              </DetailRow>
+              <DetailRow label="Service areas">
+                {job.serviceAreas
+                  .map((code) => serviceAreaLabel(code, serviceAreas))
+                  .join(", ") || "—"}
+              </DetailRow>
+              <DetailRow label="Est. collection">
+                {formatEstimatedTime(job.estimatedCollectionAt) || "—"}
+              </DetailRow>
+              <DetailRow label="Est. delivery">
+                {formatEstimatedTime(job.estimatedDeliveryAt) || "—"}
+              </DetailRow>
+            </dl>
+            {waitingForLeg ? (
+              <p className="mt-4 text-base font-medium text-bb-gray-700 dark:text-bb-gray-200">
+                {waitingForLeg}
+              </p>
+            ) : null}
+            {job.mother && !showMotherReminder ? (
+              <div className="mt-4">
+                <MotherContact mother={job.mother} />
+              </div>
+            ) : null}
+            {job.cancellation?.reason ? (
+              <p className="mt-4 text-base text-bb-error">
+                Cancelled: {job.cancellation.reason}
+              </p>
+            ) : null}
+            {job.isRelay && job.legs && job.legs.length > 0 ? (
+              <div className="mt-4">
+                <JobLegsPanel legs={job.legs} defaultExpanded />
+              </div>
+            ) : null}
+          </section>
 
-      {canManage && allowed.includes("deliver") ? (
-        <section
-          aria-label="Record delivery"
-          className="rounded-bb-card bg-bb-white p-5 ring-1 ring-bb-gray-200 dark:bg-card dark:ring-bb-gray-700"
-        >
-          <h2 className="mb-4 text-lg font-bold text-bb-gray-900 dark:text-bb-gray-100">
-            Record delivery
-          </h2>
-          <DeliverJobForm
-            key={job.id}
-            jobDate={fixedJobDate}
-            isSubmitting={isSubmitting}
-            onSubmit={(payload) => recordJobAction("deliver", payload)}
-          />
-        </section>
-      ) : null}
+          <JobEditHistory edits={edits} />
+        </div>
 
-      {canManage && allowed.includes("cancel") ? (
-        <section
-          aria-label="Cancel job"
-          className="rounded-bb-card bg-bb-white p-5 ring-1 ring-bb-gray-200 dark:bg-card dark:ring-bb-gray-700"
-        >
-          <h2 className="mb-4 text-lg font-bold text-bb-gray-900 dark:text-bb-gray-100">
-            Cancel job
-          </h2>
-          <CancelJobForm
-            isSubmitting={isSubmitting}
-            onSubmit={(reason) =>
-              runAction(() => cancelJob(job.id, { reason }))
-            }
-          />
-        </section>
-      ) : null}
+        <aside className="space-y-4">
+          <div className="flex gap-3 rounded-bb-card bg-bb-status-active-bg px-4 py-3 text-base text-bb-status-active-text dark:bg-bb-navy-light/20 dark:text-blue-100">
+            <Package className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
+            <div>
+              <p className="font-semibold">{job.contents}</p>
+              {job.allocatedRider ? (
+                <p>
+                  <span className="font-medium">Allocated rider:</span>{" "}
+                  {job.allocatedRider.name}
+                </p>
+              ) : (
+                <p>No rider assigned</p>
+              )}
+            </div>
+          </div>
+
+          {showCollect ? (
+            <section
+              aria-label="Record collection"
+              className={actionSectionClass(nextActionKey === "collect")}
+            >
+              {nextActionKey === "collect" ? (
+                <p className="text-xs font-bold tracking-wide text-bb-gray-500 uppercase dark:text-bb-gray-400">
+                  Next action
+                </p>
+              ) : null}
+              <h2 className="mt-1 mb-4 text-xl font-bold text-bb-gray-900 dark:text-bb-gray-100">
+                Record collection
+              </h2>
+              <CollectJobForm
+                key={job.id}
+                jobDate={fixedJobDate}
+                isSubmitting={isSubmitting}
+                onSubmit={(payload) => recordJobAction("collect", payload)}
+              />
+            </section>
+          ) : null}
+
+          {showDeliver ? (
+            <section
+              aria-label="Record delivery"
+              className={actionSectionClass(nextActionKey === "deliver")}
+            >
+              {nextActionKey === "deliver" ? (
+                <p className="text-xs font-bold tracking-wide text-bb-gray-500 uppercase dark:text-bb-gray-400">
+                  Next action
+                </p>
+              ) : null}
+              <h2 className="mt-1 mb-4 text-xl font-bold text-bb-gray-900 dark:text-bb-gray-100">
+                Record delivery
+              </h2>
+              <DeliverJobForm
+                key={job.id}
+                jobDate={fixedJobDate}
+                isSubmitting={isSubmitting}
+                onSubmit={(payload) => recordJobAction("deliver", payload)}
+              />
+            </section>
+          ) : null}
+
+          {showAllocate ? (
+            <section
+              aria-label={allocateHeading}
+              className={actionSectionClass(nextActionKey === "allocate")}
+            >
+              {nextActionKey === "allocate" ? (
+                <p className="text-xs font-bold tracking-wide text-bb-gray-500 uppercase dark:text-bb-gray-400">
+                  Next action
+                </p>
+              ) : null}
+              <h2 className="mt-1 mb-2 text-xl font-bold text-bb-gray-900 dark:text-bb-gray-100">
+                {allocateHeading}
+              </h2>
+              {nextActionKey === "allocate" ? (
+                <p className="mb-4 text-base text-bb-gray-600 dark:text-bb-gray-300">
+                  Choose an eligible rider on an active shift, then confirm the
+                  assignment.
+                </p>
+              ) : null}
+              <AllocateJobForm
+                shifts={shifts}
+                currentShiftId={job.allocatedRider?.shiftId ?? null}
+                currentRiderName={job.allocatedRider?.name ?? null}
+                isSubmitting={isSubmitting}
+                onSubmit={allocateRider}
+              />
+            </section>
+          ) : null}
+
+          {showRelay ? (
+            <section
+              aria-label="Convert to relay"
+              className="rounded-bb-card bg-bb-white p-5 ring-1 ring-bb-gray-200 dark:bg-card dark:ring-bb-gray-700"
+            >
+              <h2 className="mb-4 text-xl font-bold text-bb-gray-900 dark:text-bb-gray-100">
+                Convert to relay
+              </h2>
+              <RelayJobForm
+                jobDate={getJobDate(job)}
+                isSubmitting={isSubmitting}
+                onSubmit={(payload) =>
+                  runAction(() => relayJob(job.id, payload))
+                }
+              />
+            </section>
+          ) : null}
+
+          {showCancel ? (
+            <section
+              aria-label="Cancel job"
+              className="rounded-bb-card bg-bb-white p-5 ring-1 ring-bb-gray-200 dark:bg-card dark:ring-bb-gray-700"
+            >
+              <h2 className="mb-4 text-xl font-bold text-bb-gray-900 dark:text-bb-gray-100">
+                Cancel job
+              </h2>
+              <CancelJobForm
+                isSubmitting={isSubmitting}
+                onSubmit={(reason) =>
+                  runAction(() => cancelJob(job.id, { reason }))
+                }
+              />
+            </section>
+          ) : null}
+        </aside>
+      </div>
     </div>
   );
 }

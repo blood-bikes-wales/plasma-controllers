@@ -17,8 +17,15 @@ afterEach(() => {
 });
 
 function AuthProbe() {
-  const { user, status, loginWithCredential, logout, setShowCompletedJobs } =
-    useAuth();
+  const {
+    user,
+    status,
+    loginWithCredential,
+    logout,
+    setShowCompletedJobs,
+    setJobListSort,
+    setJobListLayout,
+  } = useAuth();
 
   return (
     <div>
@@ -27,8 +34,20 @@ function AuthProbe() {
       <span data-testid="show-completed">
         {String(user?.settings.showCompletedJobs)}
       </span>
+      <span data-testid="job-list-sort">
+        {user?.settings.jobListSort ?? ""}
+      </span>
+      <span data-testid="job-list-layout">
+        {user?.settings.jobListLayout ?? ""}
+      </span>
       <button type="button" onClick={() => void setShowCompletedJobs(true)}>
         Show all
+      </button>
+      <button type="button" onClick={() => void setJobListSort("updatedAt")}>
+        Sort updated
+      </button>
+      <button type="button" onClick={() => void setJobListLayout("cards")}>
+        Layout cards
       </button>
       <button
         type="button"
@@ -170,7 +189,11 @@ describe("AuthProvider", () => {
       "fetch",
       stubAuthenticatedFetch({
         ...mockAuthUser,
-        settings: { showCompletedJobs: true },
+        settings: {
+          showCompletedJobs: true,
+          jobListSort: "updatedAt",
+          jobListLayout: "cards",
+        },
       }),
     );
 
@@ -179,6 +202,8 @@ describe("AuthProvider", () => {
     await waitFor(() => {
       expect(screen.getByTestId("show-completed")).toHaveTextContent("true");
     });
+    expect(screen.getByTestId("job-list-sort")).toHaveTextContent("updatedAt");
+    expect(screen.getByTestId("job-list-layout")).toHaveTextContent("cards");
   });
 
   it("falls back to the defaults when an older API sends no settings", async () => {
@@ -201,14 +226,33 @@ describe("AuthProvider", () => {
     });
     expect(screen.getByTestId("name")).toHaveTextContent(mockAuthUser.name);
     expect(screen.getByTestId("show-completed")).toHaveTextContent("false");
+    expect(screen.getByTestId("job-list-sort")).toHaveTextContent("createdAt");
+    expect(screen.getByTestId("job-list-layout")).toHaveTextContent("list");
   });
 
   it("updates the user's settings once PATCH /me has saved them", async () => {
     setAuthToken("stored-google-id-token");
+    let settings = {
+      showCompletedJobs: false,
+      jobListSort: "createdAt" as const,
+      jobListLayout: "list" as const,
+    };
     const fetchMock = vi.fn(
       async (_input: RequestInfo | URL, init?: RequestInit) => {
-        const settings = {
-          showCompletedJobs: init?.method === "PATCH",
+        const body = init?.body ? JSON.parse(String(init.body)) : {};
+        settings = {
+          showCompletedJobs:
+            typeof body.showCompletedJobs === "boolean"
+              ? body.showCompletedJobs
+              : settings.showCompletedJobs,
+          jobListSort:
+            body.jobListSort === "updatedAt" || body.jobListSort === "createdAt"
+              ? body.jobListSort
+              : settings.jobListSort,
+          jobListLayout:
+            body.jobListLayout === "list" || body.jobListLayout === "cards"
+              ? body.jobListLayout
+              : settings.jobListLayout,
         };
         return new Response(JSON.stringify({ ...mockAuthUser, settings }), {
           status: 200,
@@ -228,12 +272,38 @@ describe("AuthProvider", () => {
     await waitFor(() => {
       expect(screen.getByTestId("show-completed")).toHaveTextContent("true");
     });
-    const patch = fetchMock.mock.calls.find(
+    const showPatch = fetchMock.mock.calls.find(
       (call) => call[1]?.method === "PATCH",
     );
-    expect(String(patch?.[0])).toMatch(/\/me$/);
-    expect(JSON.parse(String(patch?.[1]?.body))).toEqual({
+    expect(String(showPatch?.[0])).toMatch(/\/me$/);
+    expect(JSON.parse(String(showPatch?.[1]?.body))).toEqual({
       showCompletedJobs: true,
+    });
+
+    screen.getByRole("button", { name: "Sort updated" }).click();
+
+    await waitFor(() => {
+      expect(screen.getByTestId("job-list-sort")).toHaveTextContent(
+        "updatedAt",
+      );
+    });
+    const sortPatch = fetchMock.mock.calls
+      .filter((call) => call[1]?.method === "PATCH")
+      .at(-1);
+    expect(JSON.parse(String(sortPatch?.[1]?.body))).toEqual({
+      jobListSort: "updatedAt",
+    });
+
+    screen.getByRole("button", { name: "Layout cards" }).click();
+
+    await waitFor(() => {
+      expect(screen.getByTestId("job-list-layout")).toHaveTextContent("cards");
+    });
+    const layoutPatch = fetchMock.mock.calls
+      .filter((call) => call[1]?.method === "PATCH")
+      .at(-1);
+    expect(JSON.parse(String(layoutPatch?.[1]?.body))).toEqual({
+      jobListLayout: "cards",
     });
   });
 });

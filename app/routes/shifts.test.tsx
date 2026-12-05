@@ -1,4 +1,10 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -57,14 +63,41 @@ async function logOffMike(
   user: ReturnType<typeof userEvent.setup>,
   faults: string,
 ) {
-  await user.click(screen.getByRole("button", { name: "Log off" }));
-  await user.type(screen.getByLabelText("End mileage"), "9950");
+  await user.click(screen.getByRole("button", { name: /Log off/ }));
+  await user.type(screen.getByLabelText("End mileage (miles)"), "9950");
   if (faults) await user.type(screen.getByLabelText(/Faults/), faults);
   const dialog = await screen.findByRole("dialog");
-  await user.click(within(dialog).getByRole("button", { name: "Log off" }));
+  await user.click(within(dialog).getByRole("button", { name: /Log off/ }));
   await waitFor(() => {
     expect(screen.getByText("0 on duty")).toBeInTheDocument();
   });
+}
+
+async function selectRider(
+  user: ReturnType<typeof userEvent.setup>,
+  name: string,
+) {
+  const field = screen.getByRole("combobox", { name: "Rider" });
+  await user.click(field);
+  await user.type(field, name);
+  await user.click(await screen.findByRole("option", { name }));
+}
+
+async function chooseBikeTiming(
+  user: ReturnType<typeof userEvent.setup>,
+  label: RegExp,
+) {
+  await user.click(screen.getByRole("radio", { name: label }));
+}
+
+async function selectAvailableBike(
+  user: ReturnType<typeof userEvent.setup>,
+  registration: string,
+  scope: HTMLElement | Document = document,
+) {
+  const root = scope === document ? screen : within(scope as HTMLElement);
+  await user.click(root.getByRole("button", { name: "Show available bikes" }));
+  await user.click(await screen.findByRole("option", { name: registration }));
 }
 
 async function logOnSarahToBike(
@@ -72,10 +105,9 @@ async function logOnSarahToBike(
   registration: string,
 ) {
   await user.click(screen.getByRole("button", { name: "Log on rider" }));
-  await user.click(screen.getByRole("combobox", { name: "Rider" }));
-  await user.click(await screen.findByRole("option", { name: "Sarah Jones" }));
-  await user.click(screen.getByRole("combobox", { name: "Bike" }));
-  await user.click(await screen.findByRole("option", { name: registration }));
+  await selectRider(user, "Sarah Jones");
+  await chooseBikeTiming(user, /Assign a bike now/);
+  await selectAvailableBike(user, registration);
 }
 
 describe("ShiftsPage", () => {
@@ -88,8 +120,15 @@ describe("ShiftsPage", () => {
   it("renders the page heading and the currently active shift", async () => {
     renderShiftsPage();
     await waitForShiftsLoaded();
+    expect(
+      screen.getByRole("heading", { name: "Shifts", level: 1 }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Log riders on and assign their bikes."),
+    ).toBeInTheDocument();
     expect(screen.getByText("CF34 DEF")).toBeInTheDocument();
     expect(screen.getByText("1 on duty")).toBeInTheDocument();
+    expect(screen.getByText("1 rider on duty")).toBeInTheDocument();
   });
 
   it("shows the shift type badge next to On duty when the shift has one", async () => {
@@ -104,6 +143,22 @@ describe("ShiftsPage", () => {
     expect(screen.getByText("On duty")).toBeInTheDocument();
   });
 
+  it("shows the Three Rings roster window when the shift has one", async () => {
+    renderShiftsPage({
+      shifts: [
+        {
+          ...mockMikeShift,
+          shiftType: "Milk",
+          rosterStartsAt: "2026-07-24T19:00:00.000Z",
+          rosterEndsAt: "2026-07-25T07:00:00.000Z",
+        },
+      ],
+    });
+    await waitForShiftsLoaded();
+
+    expect(screen.getByText("Rostered")).toBeInTheDocument();
+  });
+
   it("shows no shift type badge when the shift type is null, missing or blank", async () => {
     renderShiftsPage({
       shifts: [
@@ -115,6 +170,7 @@ describe("ShiftsPage", () => {
 
     expect(screen.getAllByText("On duty")).toHaveLength(2);
     expect(screen.queryByText(/Shift type/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Rostered")).not.toBeInTheDocument();
   });
 
   it("lets a coordinator log on a rider with a bike and mileage", async () => {
@@ -123,50 +179,46 @@ describe("ShiftsPage", () => {
     await waitForShiftsLoaded();
 
     await user.click(screen.getByRole("button", { name: "Log on rider" }));
+    await selectRider(user, "Sarah Jones");
+    await chooseBikeTiming(user, /Assign a bike now/);
+    await selectAvailableBike(user, "CF12 ABC");
 
-    await user.click(screen.getByRole("combobox", { name: "Rider" }));
-    await user.click(
-      await screen.findByRole("option", { name: "Sarah Jones" }),
-    );
+    expect(screen.getByLabelText("Start mileage (miles)")).toHaveValue("15234");
 
-    await user.click(screen.getByRole("combobox", { name: "Bike" }));
-    await user.click(await screen.findByRole("option", { name: "CF12 ABC" }));
-
-    expect(screen.getByLabelText("Start mileage")).toHaveValue(15234);
-
-    const logOnButton = screen.getByRole("button", { name: "Log on" });
-    expect(logOnButton).toBeEnabled();
-    await user.click(logOnButton);
+    await user.click(screen.getByRole("button", { name: "Log on rider" }));
 
     await waitFor(() => {
       expect(screen.getByText("2 on duty")).toBeInTheDocument();
     });
     expect(screen.getByText("Sarah Jones")).toBeInTheDocument();
+    expect(
+      screen.getByText("Sarah Jones is on duty with bike CF12 ABC."),
+    ).toBeInTheDocument();
   });
 
-  it("logs a rider on with only a rider chosen and shows no bike assigned", async () => {
+  it("logs a rider on without a bike when later is chosen", async () => {
     const user = userEvent.setup();
     renderShiftsPage();
     await waitForShiftsLoaded();
 
     await user.click(screen.getByRole("button", { name: "Log on rider" }));
+    await selectRider(user, "Sarah Jones");
+    await chooseBikeTiming(user, /Assign a bike later/);
 
-    await user.click(screen.getByRole("combobox", { name: "Rider" }));
     await user.click(
-      await screen.findByRole("option", { name: "Sarah Jones" }),
+      screen.getByRole("button", { name: "Log on without a bike" }),
     );
-
-    const logOnButton = screen.getByRole("button", { name: "Log on" });
-    expect(logOnButton).toBeEnabled();
-    await user.click(logOnButton);
 
     await waitFor(() => {
       expect(screen.getByText("2 on duty")).toBeInTheDocument();
     });
     expect(screen.getByText("Sarah Jones")).toBeInTheDocument();
-    expect(screen.getByText("No bike assigned")).toBeInTheDocument();
+    expect(screen.getAllByText("Bike not assigned").length).toBeGreaterThan(0);
     expect(
-      screen.getByRole("button", { name: "Assign bike" }),
+      screen.getByRole("button", { name: /Assign bike for Sarah Jones/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Sarah Jones is on duty with no bike assigned."),
     ).toBeInTheDocument();
   });
 
@@ -174,10 +226,12 @@ describe("ShiftsPage", () => {
     renderShiftsPage({ shifts: [mockMikeShift, mockSarahBikelessShift] });
     await waitForShiftsLoaded();
 
-    expect(screen.getAllByRole("button", { name: "Assign bike" })).toHaveLength(
-      1,
-    );
-    expect(screen.getByText("No bike assigned")).toBeInTheDocument();
+    expect(
+      screen.getAllByRole("button", { name: /Assign bike for/ }),
+    ).toHaveLength(1);
+    expect(
+      screen.getByText("Assign a bike when the rider has one."),
+    ).toBeInTheDocument();
     expect(screen.getByText("CF34 DEF")).toBeInTheDocument();
   });
 
@@ -186,33 +240,44 @@ describe("ShiftsPage", () => {
     renderShiftsPage({ shifts: [mockMikeShift, mockSarahBikelessShift] });
     await waitForShiftsLoaded();
 
-    await user.click(screen.getByRole("button", { name: "Assign bike" }));
+    await user.click(
+      screen.getByRole("button", { name: /Assign bike for Sarah Jones/ }),
+    );
 
     const dialog = await screen.findByRole("dialog");
-    const bike = within(dialog).getByRole("combobox", { name: "Bike" });
-    await user.click(bike);
+    expect(within(dialog).getByText(/On duty since/)).toBeInTheDocument();
+
+    await user.click(
+      within(dialog).getByRole("button", { name: "Show available bikes" }),
+    );
     const names = (await screen.findAllByRole("option")).map(
       (option) => option.textContent,
     );
     // Only bikes from Sarah's area (E) that are not already on a shift.
     expect(names).toEqual(["CF12 ABC"]);
 
-    await user.type(bike, "12");
     await user.click(await screen.findByRole("option", { name: "CF12 ABC" }));
-    expect(within(dialog).getByLabelText("Start mileage")).toHaveValue(15234);
+    expect(within(dialog).getByLabelText("Start mileage (miles)")).toHaveValue(
+      "15234",
+    );
 
     await user.click(
       within(dialog).getByRole("button", { name: "Assign bike" }),
     );
 
     await waitFor(() => {
-      expect(screen.queryByText("No bike assigned")).not.toBeInTheDocument();
+      expect(
+        screen.queryByText("Assign a bike when the rider has one."),
+      ).not.toBeInTheDocument();
     });
     expect(screen.getByText("CF12 ABC")).toBeInTheDocument();
-    expect(screen.getByText("Start mileage: 15234")).toBeInTheDocument();
+    expect(screen.getByText(/15,234 miles/)).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Assign bike" }),
+      screen.queryByRole("button", { name: /Assign bike for/ }),
     ).not.toBeInTheDocument();
+    expect(
+      screen.getByText("Sarah Jones is on duty with bike CF12 ABC."),
+    ).toBeInTheDocument();
   });
 
   it("logs off a rider with no bike without asking for mileage", async () => {
@@ -222,11 +287,13 @@ describe("ShiftsPage", () => {
       expect(screen.getByText("Sarah Jones")).toBeInTheDocument();
     });
 
-    await user.click(screen.getByRole("button", { name: "Log off" }));
-    expect(screen.queryByLabelText("End mileage")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Log off/ }));
+    expect(
+      screen.queryByLabelText("End mileage (miles)"),
+    ).not.toBeInTheDocument();
 
     const dialog = await screen.findByRole("dialog");
-    await user.click(within(dialog).getByRole("button", { name: "Log off" }));
+    await user.click(within(dialog).getByRole("button", { name: /Log off/ }));
 
     await waitFor(() => {
       expect(screen.getByText("0 on duty")).toBeInTheDocument();
@@ -239,30 +306,35 @@ describe("ShiftsPage", () => {
     await waitForShiftsLoaded();
 
     await user.click(screen.getByRole("button", { name: "Log on rider" }));
+    await selectRider(user, "Sarah Jones");
+    await chooseBikeTiming(user, /Assign a bike now/);
+    await selectAvailableBike(user, "CF12 ABC");
 
-    await user.click(screen.getByRole("combobox", { name: "Rider" }));
-    await user.click(
-      await screen.findByRole("option", { name: "Sarah Jones" }),
-    );
-
-    await user.click(screen.getByRole("combobox", { name: "Bike" }));
-    await user.click(await screen.findByRole("option", { name: "CF12 ABC" }));
-
-    const mileageInput = screen.getByLabelText("Start mileage");
+    const mileageInput = screen.getByLabelText("Start mileage (miles)");
     await user.clear(mileageInput);
     await user.type(mileageInput, "16000");
 
-    const logOnButton = screen.getByRole("button", { name: "Log on" });
-    expect(logOnButton).toBeDisabled();
     expect(
-      screen.getByText(/does not match this bike's last recorded mileage/i),
+      screen.getByText(/does not match this bike.s last recorded mileage/i),
     ).toBeInTheDocument();
 
-    await user.type(
-      screen.getByLabelText("Reason for the mileage difference"),
-      "Odometer reset after a repair",
-    );
-    expect(logOnButton).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Log on rider" })).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "Log on rider" }));
+    expect(
+      (await screen.findAllByText("Enter a reason for the mileage difference"))
+        .length,
+    ).toBeGreaterThan(0);
+
+    const reason = screen.getByLabelText("Reason for the mileage difference");
+    fireEvent.change(reason, {
+      target: { value: "Odometer reset after a repair" },
+    });
+    expect(reason).toHaveValue("Odometer reset after a repair");
+    await user.click(screen.getByRole("button", { name: "Log on rider" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("2 on duty")).toBeInTheDocument();
+    });
   });
 
   it("does not allow selecting a rider or bike that is already on shift", async () => {
@@ -272,15 +344,19 @@ describe("ShiftsPage", () => {
 
     await user.click(screen.getByRole("button", { name: "Log on rider" }));
 
-    await user.click(screen.getByRole("combobox", { name: "Rider" }));
+    const riderField = screen.getByRole("combobox", { name: "Rider" });
+    await user.click(riderField);
+    await user.type(riderField, "Mike");
     expect(
       screen.queryByRole("option", { name: "Mike Davies" }),
     ).not.toBeInTheDocument();
-    await user.click(
-      await screen.findByRole("option", { name: "Sarah Jones" }),
-    );
 
-    await user.click(screen.getByRole("combobox", { name: "Bike" }));
+    await user.clear(riderField);
+    await selectRider(user, "Sarah Jones");
+    await chooseBikeTiming(user, /Assign a bike now/);
+    await user.click(
+      screen.getByRole("button", { name: "Show available bikes" }),
+    );
     expect(
       screen.queryByRole("option", { name: "CF34 DEF" }),
     ).not.toBeInTheDocument();
@@ -292,13 +368,11 @@ describe("ShiftsPage", () => {
     await waitForShiftsLoaded();
 
     await user.click(screen.getByRole("button", { name: "Log on rider" }));
-
-    await user.click(screen.getByRole("combobox", { name: "Rider" }));
+    await selectRider(user, "Sarah Jones");
+    await chooseBikeTiming(user, /Assign a bike now/);
     await user.click(
-      await screen.findByRole("option", { name: "Sarah Jones" }),
+      screen.getByRole("button", { name: "Show available bikes" }),
     );
-
-    await user.click(screen.getByRole("combobox", { name: "Bike" }));
     expect(
       await screen.findByRole("option", { name: "CF12 ABC" }),
     ).toBeInTheDocument();
@@ -313,13 +387,11 @@ describe("ShiftsPage", () => {
     await waitForShiftsLoaded();
 
     await user.click(screen.getByRole("button", { name: "Log on rider" }));
-
-    await user.click(screen.getByRole("combobox", { name: "Rider" }));
+    await selectRider(user, "Emma Williams");
+    await chooseBikeTiming(user, /Assign a bike now/);
     await user.click(
-      await screen.findByRole("option", { name: "Emma Williams" }),
+      screen.getByRole("button", { name: "Show available bikes" }),
     );
-
-    await user.click(screen.getByRole("combobox", { name: "Bike" }));
     expect(
       await screen.findByRole("option", { name: "CF12 ABC" }),
     ).toBeInTheDocument();
@@ -334,16 +406,15 @@ describe("ShiftsPage", () => {
     await waitForShiftsLoaded();
 
     await user.click(screen.getByRole("button", { name: "Log on rider" }));
+    await selectRider(user, "Priya Patel");
+    await chooseBikeTiming(user, /Assign a bike now/);
 
-    await user.click(screen.getByRole("combobox", { name: "Rider" }));
-    await user.click(
-      await screen.findByRole("option", { name: "Priya Patel" }),
-    );
-
-    expect(screen.getByRole("combobox", { name: "Bike" })).toBeDisabled();
+    expect(
+      screen.getByRole("combobox", { name: "Bike registration" }),
+    ).toBeDisabled();
     expect(
       screen.getByText(
-        "This rider has no area role in Three Rings, so no bike can be assigned.",
+        /This rider has no area role in Three Rings, so no bike can be assigned/,
       ),
     ).toBeInTheDocument();
   });
@@ -353,10 +424,10 @@ describe("ShiftsPage", () => {
     renderShiftsPage();
     await waitForShiftsLoaded();
 
-    await user.click(screen.getByRole("button", { name: "Log off" }));
+    await user.click(screen.getByRole("button", { name: /Log off/ }));
 
-    await user.type(screen.getByLabelText("End mileage"), "9950");
-    await user.click(screen.getByRole("button", { name: "Log off" }));
+    await user.type(screen.getByLabelText("End mileage (miles)"), "9950");
+    await user.click(screen.getByRole("button", { name: /Log off/ }));
 
     await waitFor(() => {
       expect(screen.getByText("0 on duty")).toBeInTheDocument();
@@ -387,15 +458,15 @@ describe("ShiftsPage", () => {
     await logOffMike(user, "Rear brake feels soft");
     await logOnSarahToBike(user, "CF34 DEF");
     expect(screen.getByTestId("last-shift-note")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Log on" }));
+    await user.click(screen.getByRole("button", { name: "Log on rider" }));
     await waitFor(() => {
       expect(screen.getByText("1 on duty")).toBeInTheDocument();
     });
 
-    await user.click(screen.getByRole("button", { name: "Log off" }));
-    await user.type(screen.getByLabelText("End mileage"), "10020");
+    await user.click(screen.getByRole("button", { name: /Log off/ }));
+    await user.type(screen.getByLabelText("End mileage (miles)"), "10020");
     const dialog = await screen.findByRole("dialog");
-    await user.click(within(dialog).getByRole("button", { name: "Log off" }));
+    await user.click(within(dialog).getByRole("button", { name: /Log off/ }));
     await waitFor(() => {
       expect(screen.getByText("0 on duty")).toBeInTheDocument();
     });
@@ -409,15 +480,15 @@ describe("ShiftsPage", () => {
     renderShiftsPage();
     await waitForShiftsLoaded();
 
-    await user.click(screen.getByRole("button", { name: "Log off" }));
+    await user.click(screen.getByRole("button", { name: /Log off/ }));
 
-    await user.type(screen.getByLabelText("End mileage"), "100");
+    await user.type(screen.getByLabelText("End mileage (miles)"), "100");
 
     expect(
       screen.getByText(/cannot be lower than the start mileage/i),
     ).toBeInTheDocument();
     expect(
-      screen.getAllByRole("button", { name: "Log off" }).at(-1),
+      screen.getAllByRole("button", { name: /Log off/ }).at(-1),
     ).toBeDisabled();
   });
 
@@ -429,7 +500,72 @@ describe("ShiftsPage", () => {
       screen.queryByRole("button", { name: "Log on rider" }),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Log off" }),
+      screen.queryByRole("button", { name: /Log off/ }),
     ).not.toBeInTheDocument();
+  });
+
+  it("filters the list locally without changing the on-duty total", async () => {
+    const user = userEvent.setup();
+    renderShiftsPage({ shifts: [mockMikeShift, mockSarahBikelessShift] });
+    await waitForShiftsLoaded();
+
+    expect(screen.getByText("2 on duty")).toBeInTheDocument();
+    expect(screen.getByText("2 riders on duty")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", {
+        name: "1 rider has no bike assigned",
+      }),
+    ).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText("Search riders on duty"), "Sarah");
+    expect(screen.getByText("Sarah Jones")).toBeInTheDocument();
+    expect(screen.queryByText("Mike Davies")).not.toBeInTheDocument();
+    expect(screen.getByText("2 on duty")).toBeInTheDocument();
+
+    await user.clear(screen.getByLabelText("Search riders on duty"));
+    await user.selectOptions(
+      screen.getByLabelText("Bike assignment"),
+      "assigned",
+    );
+    expect(screen.getByText("Mike Davies")).toBeInTheDocument();
+    expect(screen.queryByText("Sarah Jones")).not.toBeInTheDocument();
+    expect(screen.getByText("2 on duty")).toBeInTheDocument();
+  });
+
+  it("lets the unassigned link filter to riders without a bike", async () => {
+    const user = userEvent.setup();
+    renderShiftsPage({ shifts: [mockMikeShift, mockSarahBikelessShift] });
+    await waitForShiftsLoaded();
+
+    await user.click(
+      screen.getByRole("button", {
+        name: "1 rider has no bike assigned",
+      }),
+    );
+
+    expect(screen.getByLabelText("Bike assignment")).toHaveValue("unassigned");
+    expect(screen.getByText("Sarah Jones")).toBeInTheDocument();
+    expect(screen.queryByText("Mike Davies")).not.toBeInTheDocument();
+    expect(
+      screen.getByText("Assign a bike when the rider has one."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("2 on duty")).toBeInTheDocument();
+  });
+
+  it("shows a clearable empty state when filters match nobody", async () => {
+    const user = userEvent.setup();
+    renderShiftsPage({ shifts: [mockMikeShift, mockSarahBikelessShift] });
+    await waitForShiftsLoaded();
+
+    await user.type(screen.getByLabelText("Search riders on duty"), "Nobody");
+    expect(
+      screen.getByText("No riders match these filters."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("2 on duty")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(screen.getByText("Mike Davies")).toBeInTheDocument();
+    expect(screen.getByText("Sarah Jones")).toBeInTheDocument();
+    expect(screen.getByLabelText("Search riders on duty")).toHaveValue("");
   });
 });

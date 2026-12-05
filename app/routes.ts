@@ -25,12 +25,11 @@ export default [
         route("section-172", "routes/operations.section-172.tsx"),
         route("job-contents", "routes/operations.job-contents.tsx"),
       ]),
-      route("jobs", "routes/jobs.tsx", [
-        route("new", "routes/jobs-new.tsx", [
-          route("assign", "routes/jobs-new-assign.tsx"),
-        ]),
-        route(":jobId", "routes/jobs.$jobId.tsx"),
-      ]),
+      route("jobs/new/assign", "routes/jobs-new-assign.tsx"),
+      route("jobs/new", "routes/jobs-new.tsx"),
+      route("jobs/:jobId/edit", "routes/jobs.$jobId.edit.tsx"),
+      route("jobs/:jobId", "routes/jobs.$jobId.tsx"),
+      route("jobs", "routes/jobs.tsx"),
     ]),
   ]),
 ] satisfies RouteConfig;

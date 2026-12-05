@@ -1,0 +1,550 @@
+import type {
+  DeliveryJob,
+  JobCollectionRecord,
+  JobDeliveryRecord,
+  JobEditFocus,
+  JobLocation,
+  JobMother,
+  JobSender,
+  JobType,
+  UpdateJobPayload,
+} from "~/lib/jobs";
+import { fromDateTimeLocalValue, toDateTimeLocalValue } from "~/lib/jobs";
+
+/** Detached editor draft; nothing is written until Save. */
+export type JobEditDraft = {
+  jobType: JobType;
+  milkLitres: string;
+  isBereavement: boolean;
+  sender: JobSender;
+  mother: JobMother;
+  contents: string;
+  serviceAreas: string[];
+  scheduledCollectionAt: string;
+  collection: JobLocation;
+  estimatedCollectionAt: string;
+  delivery: JobLocation;
+  estimatedDeliveryAt: string;
+  collectionRecord: {
+    contentsConfirmed: boolean;
+    receiptNumber: string;
+    collectedAt: string;
+  } | null;
+  deliveryRecord: {
+    noRecipient: boolean;
+    recipient: string;
+    deliveredAt: string;
+  } | null;
+  correctionReason: string;
+};
+
+export function jobEditPath(jobId: string, focus?: JobEditFocus): string {
+  const base = `/jobs/${encodeURIComponent(jobId)}/edit`;
+  if (!focus || focus === "details") {
+    return base;
+  }
+
+  return `${base}?focus=${focus}`;
+}
+
+export function parseJobEditFocus(value: string | null): JobEditFocus {
+  if (value === "collection" || value === "delivery") {
+    return value;
+  }
+
+  return "details";
+}
+
+export function draftFromJob(job: DeliveryJob): JobEditDraft {
+  const jobType: JobType = job.jobType === "milk" ? "milk" : "standard";
+
+  return {
+    jobType,
+    milkLitres:
+      job.milkLitres === null || job.milkLitres === undefined
+        ? ""
+        : String(job.milkLitres),
+    isBereavement: job.isBereavement === true,
+    sender: {
+      name: job.sender.name,
+      phone: job.sender.phone,
+      organisation: job.sender.organisation ?? null,
+    },
+    mother: {
+      name: job.mother?.name ?? "",
+      phone: job.mother?.phone ?? "",
+      secondaryPhone: job.mother?.secondaryPhone ?? null,
+    },
+    contents: job.contents,
+    serviceAreas: [...job.serviceAreas],
+    scheduledCollectionAt: toDateTimeLocalValue(job.scheduledCollectionAt),
+    collection: {
+      placeId: job.collection.placeId,
+      address: job.collection.address,
+      postcode: job.collection.postcode ?? null,
+      latitude: job.collection.latitude,
+      longitude: job.collection.longitude,
+      notes: job.collection.notes ?? null,
+    },
+    estimatedCollectionAt: toDateTimeLocalValue(job.estimatedCollectionAt),
+    delivery: {
+      placeId: job.delivery.placeId,
+      address: job.delivery.address,
+      postcode: job.delivery.postcode ?? null,
+      latitude: job.delivery.latitude,
+      longitude: job.delivery.longitude,
+      notes: job.delivery.notes ?? null,
+    },
+    estimatedDeliveryAt: toDateTimeLocalValue(job.estimatedDeliveryAt),
+    collectionRecord: draftCollectionRecord(job.collectionRecord),
+    deliveryRecord: draftDeliveryRecord(job.deliveryRecord),
+    correctionReason: "",
+  };
+}
+
+function draftCollectionRecord(
+  record: JobCollectionRecord | null | undefined,
+): JobEditDraft["collectionRecord"] {
+  if (!record) {
+    return null;
+  }
+
+  return {
+    contentsConfirmed: record.contentsConfirmed,
+    receiptNumber: record.receiptNumber,
+    collectedAt: toDateTimeLocalValue(record.collectedAt),
+  };
+}
+
+function draftDeliveryRecord(
+  record: JobDeliveryRecord | null | undefined,
+): JobEditDraft["deliveryRecord"] {
+  if (!record) {
+    return null;
+  }
+
+  return {
+    noRecipient: record.noRecipient,
+    recipient: record.recipient ?? "",
+    deliveredAt: toDateTimeLocalValue(record.deliveredAt),
+  };
+}
+
+function sameText(
+  left: string | null | undefined,
+  right: string | null | undefined,
+) {
+  return (left ?? "").trim() === (right ?? "").trim();
+}
+
+function sameNumber(left: number | null | undefined, right: string): boolean {
+  if (right.trim() === "") {
+    return left === null || left === undefined;
+  }
+
+  const parsed = Number(right);
+  if (!Number.isFinite(parsed)) {
+    return false;
+  }
+
+  if (left === null || left === undefined) {
+    return false;
+  }
+
+  return Math.abs(left - parsed) < 0.00001;
+}
+
+function sameIsoLocal(iso: string | null | undefined, local: string): boolean {
+  const next = local.trim() === "" ? null : fromDateTimeLocalValue(local);
+  const previous = iso ?? null;
+  if (previous === null && next === undefined) {
+    return true;
+  }
+
+  if (previous === null || next === undefined) {
+    return previous === null && local.trim() === "";
+  }
+
+  return toDateTimeLocalValue(previous) === toDateTimeLocalValue(next);
+}
+
+function sameLocation(job: JobLocation, draft: JobLocation): boolean {
+  return (
+    job.placeId === draft.placeId &&
+    job.address === draft.address &&
+    (job.postcode ?? null) === (draft.postcode ?? null) &&
+    job.latitude === draft.latitude &&
+    job.longitude === draft.longitude &&
+    sameText(job.notes, draft.notes)
+  );
+}
+
+export function draftIsDirty(job: DeliveryJob, draft: JobEditDraft): boolean {
+  const jobType: JobType = job.jobType === "milk" ? "milk" : "standard";
+  if (draft.jobType !== jobType) {
+    return true;
+  }
+
+  if (draft.jobType === "milk") {
+    if (!sameNumber(job.milkLitres, draft.milkLitres)) {
+      return true;
+    }
+    if ((job.isBereavement === true) !== draft.isBereavement) {
+      return true;
+    }
+    if (
+      !sameText(job.mother?.name, draft.mother.name) ||
+      !sameText(job.mother?.phone, draft.mother.phone) ||
+      !sameText(job.mother?.secondaryPhone, draft.mother.secondaryPhone)
+    ) {
+      return true;
+    }
+  }
+
+  if (
+    !sameText(job.sender.name, draft.sender.name) ||
+    !sameText(job.sender.phone, draft.sender.phone) ||
+    !sameText(job.sender.organisation, draft.sender.organisation)
+  ) {
+    return true;
+  }
+
+  if (draft.contents !== job.contents) {
+    return true;
+  }
+
+  const areas = [...job.serviceAreas].sort().join(",");
+  const draftAreas = [...draft.serviceAreas].sort().join(",");
+  if (areas !== draftAreas) {
+    return true;
+  }
+
+  if (!sameIsoLocal(job.scheduledCollectionAt, draft.scheduledCollectionAt)) {
+    return true;
+  }
+
+  if (!sameLocation(job.collection, draft.collection)) {
+    return true;
+  }
+
+  if (!sameIsoLocal(job.estimatedCollectionAt, draft.estimatedCollectionAt)) {
+    return true;
+  }
+
+  if (!sameLocation(job.delivery, draft.delivery)) {
+    return true;
+  }
+
+  if (!sameIsoLocal(job.estimatedDeliveryAt, draft.estimatedDeliveryAt)) {
+    return true;
+  }
+
+  if (recordedCollectionDirty(job.collectionRecord, draft.collectionRecord)) {
+    return true;
+  }
+
+  if (recordedDeliveryDirty(job.deliveryRecord, draft.deliveryRecord)) {
+    return true;
+  }
+
+  return false;
+}
+
+function recordedCollectionDirty(
+  job: JobCollectionRecord | null | undefined,
+  draft: JobEditDraft["collectionRecord"],
+): boolean {
+  if (!job || !draft) {
+    return false;
+  }
+
+  return (
+    job.contentsConfirmed !== draft.contentsConfirmed ||
+    job.receiptNumber !== draft.receiptNumber ||
+    !sameIsoLocal(job.collectedAt, draft.collectedAt)
+  );
+}
+
+function recordedDeliveryDirty(
+  job: JobDeliveryRecord | null | undefined,
+  draft: JobEditDraft["deliveryRecord"],
+): boolean {
+  if (!job || !draft) {
+    return false;
+  }
+
+  if (job.noRecipient !== draft.noRecipient) {
+    return true;
+  }
+
+  if (!job.noRecipient && !sameText(job.recipient, draft.recipient)) {
+    return true;
+  }
+
+  return !sameIsoLocal(job.deliveredAt, draft.deliveredAt);
+}
+
+/** Recorded collection/delivery values changed — Save needs a reason. */
+export function draftNeedsCorrectionReason(
+  job: DeliveryJob,
+  draft: JobEditDraft,
+): boolean {
+  return (
+    recordedCollectionDirty(job.collectionRecord, draft.collectionRecord) ||
+    recordedDeliveryDirty(job.deliveryRecord, draft.deliveryRecord)
+  );
+}
+
+export type JobEditValidation = {
+  errors: Record<string, string>;
+  payload?: UpdateJobPayload;
+};
+
+export function buildUpdatePayload(
+  job: DeliveryJob,
+  draft: JobEditDraft,
+): JobEditValidation {
+  const errors: Record<string, string> = {};
+  if (!job.revision) {
+    errors.revision = "Reload this job before saving — it has no revision yet.";
+  }
+
+  if (draft.jobType === "milk") {
+    const litres = Number(draft.milkLitres);
+    if (!Number.isFinite(litres) || litres <= 0) {
+      errors.milkLitres = "Enter how many litres of milk are being moved.";
+    }
+    if (draft.mother.name.trim() === "" || draft.mother.phone.trim() === "") {
+      errors.mother = "Enter the mother's name and telephone.";
+    }
+  }
+
+  if (draft.sender.name.trim() === "" || draft.sender.phone.trim() === "") {
+    errors.sender = "Enter the caller's name and telephone.";
+  }
+
+  if (draft.contents.trim() === "") {
+    errors.contents = "Choose the contents.";
+  }
+
+  if (draft.serviceAreas.length === 0) {
+    errors.serviceAreas = "Choose at least one service area.";
+  }
+
+  if (
+    !draft.collection.placeId ||
+    !draft.collection.address ||
+    draft.collection.latitude === undefined
+  ) {
+    errors.collection = "Choose a collection location.";
+  }
+
+  if (
+    !draft.delivery.placeId ||
+    !draft.delivery.address ||
+    draft.delivery.latitude === undefined
+  ) {
+    errors.delivery = "Choose a delivery location.";
+  }
+
+  if (draftNeedsCorrectionReason(job, draft)) {
+    if (draft.correctionReason.trim() === "") {
+      errors.correctionReason =
+        "Explain why this recorded collection or delivery value is being corrected.";
+    }
+  }
+
+  if (Object.keys(errors).length > 0 || !job.revision) {
+    return { errors };
+  }
+
+  const payload: UpdateJobPayload = { revision: job.revision };
+  if (draftNeedsCorrectionReason(job, draft)) {
+    payload.correctionReason = draft.correctionReason.trim();
+  }
+
+  const jobDetails: NonNullable<UpdateJobPayload["jobDetails"]> = {};
+  const jobType: JobType = job.jobType === "milk" ? "milk" : "standard";
+  if (draft.jobType !== jobType) {
+    jobDetails.jobType = draft.jobType;
+  }
+
+  if (draft.jobType === "milk") {
+    if (!sameNumber(job.milkLitres, draft.milkLitres)) {
+      jobDetails.milkLitres = Number(draft.milkLitres);
+    }
+    if ((job.isBereavement === true) !== draft.isBereavement) {
+      jobDetails.isBereavement = draft.isBereavement;
+    }
+    if (
+      !sameText(job.mother?.name, draft.mother.name) ||
+      !sameText(job.mother?.phone, draft.mother.phone) ||
+      !sameText(job.mother?.secondaryPhone, draft.mother.secondaryPhone) ||
+      draft.jobType !== jobType
+    ) {
+      jobDetails.mother = {
+        name: draft.mother.name.trim(),
+        phone: draft.mother.phone.trim(),
+        secondaryPhone: draft.mother.secondaryPhone?.trim() || null,
+      };
+    }
+  }
+
+  if (
+    !sameText(job.sender.name, draft.sender.name) ||
+    !sameText(job.sender.phone, draft.sender.phone) ||
+    !sameText(job.sender.organisation, draft.sender.organisation)
+  ) {
+    jobDetails.sender = {
+      name: draft.sender.name.trim(),
+      phone: draft.sender.phone.trim(),
+      organisation: draft.sender.organisation?.trim() || null,
+    };
+  }
+
+  if (draft.contents !== job.contents) {
+    jobDetails.contents = draft.contents;
+  }
+
+  const areas = [...job.serviceAreas].sort().join(",");
+  const draftAreas = [...draft.serviceAreas].sort().join(",");
+  if (areas !== draftAreas) {
+    jobDetails.serviceAreas = [...draft.serviceAreas];
+  }
+
+  if (!sameIsoLocal(job.scheduledCollectionAt, draft.scheduledCollectionAt)) {
+    jobDetails.scheduledCollectionAt =
+      draft.scheduledCollectionAt.trim() === ""
+        ? null
+        : (fromDateTimeLocalValue(draft.scheduledCollectionAt) ?? null);
+  }
+
+  if (Object.keys(jobDetails).length > 0) {
+    payload.jobDetails = jobDetails;
+  }
+
+  const collection: NonNullable<UpdateJobPayload["collection"]> = {};
+  if (!sameLocation(job.collection, draft.collection)) {
+    collection.placeId = draft.collection.placeId;
+    collection.address = draft.collection.address;
+    collection.postcode = draft.collection.postcode ?? null;
+    collection.latitude = draft.collection.latitude;
+    collection.longitude = draft.collection.longitude;
+  }
+
+  if (!sameText(job.collection.notes, draft.collection.notes)) {
+    collection.notes = draft.collection.notes?.trim() || null;
+  }
+
+  if (!sameIsoLocal(job.estimatedCollectionAt, draft.estimatedCollectionAt)) {
+    collection.estimatedCollectionAt =
+      draft.estimatedCollectionAt.trim() === ""
+        ? null
+        : (fromDateTimeLocalValue(draft.estimatedCollectionAt) ?? null);
+  }
+
+  if (
+    job.collectionRecord &&
+    draft.collectionRecord &&
+    recordedCollectionDirty(job.collectionRecord, draft.collectionRecord)
+  ) {
+    collection.collectionRecord = {
+      contentsConfirmed: draft.collectionRecord.contentsConfirmed,
+      receiptNumber: draft.collectionRecord.receiptNumber.trim(),
+      collectedAt:
+        draft.collectionRecord.collectedAt.trim() === ""
+          ? job.collectionRecord.collectedAt
+          : (fromDateTimeLocalValue(draft.collectionRecord.collectedAt) ??
+            job.collectionRecord.collectedAt),
+    };
+  }
+
+  if (Object.keys(collection).length > 0) {
+    payload.collection = collection;
+  }
+
+  const delivery: NonNullable<UpdateJobPayload["delivery"]> = {};
+  if (!sameLocation(job.delivery, draft.delivery)) {
+    delivery.placeId = draft.delivery.placeId;
+    delivery.address = draft.delivery.address;
+    delivery.postcode = draft.delivery.postcode ?? null;
+    delivery.latitude = draft.delivery.latitude;
+    delivery.longitude = draft.delivery.longitude;
+  }
+
+  if (!sameText(job.delivery.notes, draft.delivery.notes)) {
+    delivery.notes = draft.delivery.notes?.trim() || null;
+  }
+
+  if (!sameIsoLocal(job.estimatedDeliveryAt, draft.estimatedDeliveryAt)) {
+    delivery.estimatedDeliveryAt =
+      draft.estimatedDeliveryAt.trim() === ""
+        ? null
+        : (fromDateTimeLocalValue(draft.estimatedDeliveryAt) ?? null);
+  }
+
+  if (
+    job.deliveryRecord &&
+    draft.deliveryRecord &&
+    recordedDeliveryDirty(job.deliveryRecord, draft.deliveryRecord)
+  ) {
+    delivery.deliveryRecord = draft.deliveryRecord.noRecipient
+      ? {
+          noRecipient: true,
+          recipient: null,
+          deliveredAt:
+            draft.deliveryRecord.deliveredAt.trim() === ""
+              ? job.deliveryRecord.deliveredAt
+              : (fromDateTimeLocalValue(draft.deliveryRecord.deliveredAt) ??
+                job.deliveryRecord.deliveredAt),
+        }
+      : {
+          noRecipient: false,
+          recipient: draft.deliveryRecord.recipient.trim(),
+          deliveredAt:
+            draft.deliveryRecord.deliveredAt.trim() === ""
+              ? job.deliveryRecord.deliveredAt
+              : (fromDateTimeLocalValue(draft.deliveryRecord.deliveredAt) ??
+                job.deliveryRecord.deliveredAt),
+        };
+  }
+
+  if (Object.keys(delivery).length > 0) {
+    payload.delivery = delivery;
+  }
+
+  if (!payload.jobDetails && !payload.collection && !payload.delivery) {
+    return { errors: { job: "Nothing to save." } };
+  }
+
+  return { errors: {}, payload };
+}
+
+/** First segment of a Places address as a short place title for display. */
+export function placeTitle(address: string): string {
+  const trimmed = address.trim();
+  const comma = trimmed.indexOf(",");
+  if (comma <= 0) {
+    return trimmed;
+  }
+
+  return trimmed.slice(0, comma).trim();
+}
+
+export function placeSubtitle(
+  address: string,
+  postcode?: string | null,
+): string {
+  const trimmed = address.trim();
+  const comma = trimmed.indexOf(",");
+  const rest = comma > 0 ? trimmed.slice(comma + 1).trim() : "";
+  if (!postcode) {
+    return rest;
+  }
+
+  if (rest.toLowerCase().includes(postcode.toLowerCase())) {
+    return rest;
+  }
+
+  return rest ? `${rest}, ${postcode}` : postcode;
+}

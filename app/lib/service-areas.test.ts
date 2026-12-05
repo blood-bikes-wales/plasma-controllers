@@ -1,7 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { apiFetch } from "~/lib/api-client";
-import { fetchServiceAreas, serviceAreaLabel } from "~/lib/service-areas";
+import {
+  fetchServiceAreas,
+  formatRiderAreas,
+  serviceAreaLabel,
+} from "~/lib/service-areas";
 
 vi.mock("~/lib/api-client", () => ({
   apiFetch: vi.fn(),
@@ -35,5 +39,23 @@ describe("serviceAreaLabel", () => {
 
   it("falls back to the code when unknown", () => {
     expect(serviceAreaLabel("ZZ")).toBe("ZZ");
+  });
+});
+
+describe("formatRiderAreas", () => {
+  it("joins mapped area names with an area suffix", () => {
+    expect(
+      formatRiderAreas(
+        ["E", "C"],
+        [
+          { code: "E", name: "East" },
+          { code: "C", name: "Central" },
+        ],
+      ),
+    ).toBe("East area, Central area");
+  });
+
+  it("explains when the rider has no area", () => {
+    expect(formatRiderAreas([])).toBe("No area in Three Rings");
   });
 });

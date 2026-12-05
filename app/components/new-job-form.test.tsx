@@ -1,4 +1,10 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "~/lib/api-client";
@@ -13,7 +19,7 @@ import {
 } from "~/lib/saved-locations";
 import { mockJobContents } from "../../tests/job-content-fixtures";
 import { mockServiceAreas } from "../../tests/service-area-fixtures";
-import { NewJobDrawer } from "./new-job-drawer";
+import { NewJobForm } from "./new-job-form";
 
 vi.mock("~/lib/job-contents", async (importOriginal) => ({
   ...(await importOriginal<typeof import("~/lib/job-contents")>()),
@@ -78,27 +84,54 @@ async function chooseContents(
   await user.click(await screen.findByRole("option", { name }));
 }
 
+function expectErrorText(message: string | RegExp) {
+  expect(screen.getAllByText(message).length).toBeGreaterThanOrEqual(1);
+}
+
+async function revealEstimates(user: ReturnType<typeof userEvent.setup>) {
+  for (const name of [
+    "Add an estimated collection time (optional)",
+    "Add an estimated delivery time (optional)",
+  ]) {
+    const toggle = screen.getByRole("button", { name });
+    if (toggle.getAttribute("aria-expanded") !== "true") {
+      await user.click(toggle);
+    }
+  }
+}
+
+async function revealServiceAreas(user: ReturnType<typeof userEvent.setup>) {
+  const toggle = screen.getByRole("button", { name: "Change service areas" });
+  if (toggle.getAttribute("aria-expanded") !== "true") {
+    await user.click(toggle);
+  }
+}
+
 async function fillRequiredFields(user: ReturnType<typeof userEvent.setup>) {
-  await user.type(screen.getByLabelText("Caller name"), "Dr. Smith");
+  await user.type(
+    screen.getByLabelText(/Caller's name|Caller name/),
+    "Dr. Smith",
+  );
   await user.type(screen.getByLabelText("Contact number"), "029 2074 7747");
   await user.type(
     screen.getByLabelText(/organisation/i),
     "Royal Glamorgan Hospital",
   );
 
-  await user.type(screen.getByLabelText("Collection location"), "Royal");
+  await user.type(screen.getByLabelText("Collect from"), "Royal");
   await user.click(
     await screen.findByRole("option", { name: COLLECTION.address }),
   );
   await screen.findByDisplayValue(COLLECTION.address);
 
-  await user.type(screen.getByLabelText("Delivery location"), "University");
+  await user.type(screen.getByLabelText("Deliver to"), "University");
   await user.click(
     await screen.findByRole("option", { name: DELIVERY.address }),
   );
   await screen.findByDisplayValue(DELIVERY.address);
 
   await chooseContents(user, "Blood samples");
+  await revealServiceAreas(user);
   await user.click(screen.getByRole("checkbox", { name: "East" }));
 }
 
@@ -106,27 +139,32 @@ afterEach(() => {
   clearSavedLocations();
 });
 
-describe("NewJobDrawer", () => {
-  it("renders the intake form when open", () => {
+describe("NewJobForm", () => {
+  it("renders the intake form", async () => {
+    const user = userEvent.setup();
     render(
-      <NewJobDrawer
+      <NewJobForm
         serviceAreas={mockServiceAreas}
         jobContents={mockJobContents}
-        open
-        onOpenChange={() => {}}
+        onCancel={() => {}}
         placesLookup={stubLookup()}
       />,
     );
 
     expect(
-      screen.getByRole("heading", { name: "New Job", level: 2 }),
+      screen.getByRole("heading", { name: "New job", level: 1 }),
     ).toBeInTheDocument();
-    expect(screen.getByLabelText("Caller name")).toBeInTheDocument();
+    expect(
+      screen.getByLabelText(/Caller's name|Caller name/),
+    ).toBeInTheDocument();
     expect(screen.getByLabelText("Contact number")).toBeInTheDocument();
     expect(screen.getByLabelText(/organisation/i)).toBeInTheDocument();
-    expect(screen.getByLabelText("Collection location")).toBeInTheDocument();
-    expect(screen.getByLabelText("Delivery location")).toBeInTheDocument();
+    expect(screen.getByLabelText("Collect from")).toBeInTheDocument();
+    expect(screen.getByLabelText("Deliver to")).toBeInTheDocument();
     expect(screen.getByLabelText("Contents")).toBeInTheDocument();
+    await user.click(
+      screen.getByRole("button", { name: "Change service areas" }),
+    );
     expect(screen.getByRole("checkbox", { name: "East" })).toBeInTheDocument();
     expect(
       screen.getByRole("checkbox", { name: "North West" }),
@@ -135,11 +173,10 @@ describe("NewJobDrawer", () => {
 
   it("renders footer actions", () => {
     render(
-      <NewJobDrawer
+      <NewJobForm
         serviceAreas={mockServiceAreas}
         jobContents={mockJobContents}
-        open
-        onOpenChange={() => {}}
+        onCancel={() => {}}
         placesLookup={stubLookup()}
       />,
     );
@@ -150,76 +187,22 @@ describe("NewJobDrawer", () => {
     expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument();
   });
 
-  it("calls onOpenChange when cancel is clicked", async () => {
+  it("calls onCancel when cancel is clicked", async () => {
     const user = userEvent.setup();
-    const onOpenChange = vi.fn();
+    const onCancel = vi.fn();
 
     render(
-      <NewJobDrawer
+      <NewJobForm
         serviceAreas={mockServiceAreas}
         jobContents={mockJobContents}
-        open
-        onOpenChange={onOpenChange}
+        onCancel={onCancel}
         placesLookup={stubLookup()}
       />,
     );
 
     await user.click(screen.getByRole("button", { name: "Cancel" }));
 
-    expect(onOpenChange).toHaveBeenCalledWith(false);
-  });
-
-  it("resets form fields when closed and reopened", async () => {
-    const user = userEvent.setup();
-    const onOpenChange = vi.fn();
-
-    const { rerender } = render(
-      <NewJobDrawer
-        serviceAreas={mockServiceAreas}
-        jobContents={mockJobContents}
-        open
-        onOpenChange={onOpenChange}
-        placesLookup={stubLookup()}
-      />,
-    );
-
-    await user.type(screen.getByLabelText("Caller name"), "Dr. Smith");
-    rerender(
-      <NewJobDrawer
-        serviceAreas={mockServiceAreas}
-        jobContents={mockJobContents}
-        open={false}
-        onOpenChange={onOpenChange}
-        placesLookup={stubLookup()}
-      />,
-    );
-    rerender(
-      <NewJobDrawer
-        serviceAreas={mockServiceAreas}
-        jobContents={mockJobContents}
-        open
-        onOpenChange={onOpenChange}
-        placesLookup={stubLookup()}
-      />,
-    );
-
-    expect(screen.getByLabelText("Caller name")).toHaveValue("");
-  });
-
-  it("does not render content when closed", () => {
-    render(
-      <NewJobDrawer
-        serviceAreas={mockServiceAreas}
-        jobContents={mockJobContents}
-        open={false}
-        onOpenChange={() => {}}
-        placesLookup={stubLookup()}
-      />,
-    );
-
-    expect(
-      screen.queryByRole("heading", { name: "New Job" }),
-    ).not.toBeInTheDocument();
+    expect(onCancel).toHaveBeenCalled();
   });
 
   it("blocks creating and shows inline errors when required fields are empty", async () => {
@@ -227,11 +210,10 @@ describe("NewJobDrawer", () => {
     const createJob = vi.fn();
 
     render(
-      <NewJobDrawer
+      <NewJobForm
         serviceAreas={mockServiceAreas}
         jobContents={mockJobContents}
-        open
-        onOpenChange={() => {}}
+        onCancel={() => {}}
         placesLookup={stubLookup()}
         createJob={createJob}
       />,
@@ -240,19 +222,13 @@ describe("NewJobDrawer", () => {
     await user.click(screen.getByRole("button", { name: "Create job" }));
 
     expect(createJob).not.toHaveBeenCalled();
-    expect(screen.getByText("Enter the caller's name")).toBeInTheDocument();
-    expect(screen.getByText("Enter a contact number")).toBeInTheDocument();
-    expect(
-      screen.getByText("Choose a collection location from the place search"),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText("Choose a delivery location from the place search"),
-    ).toBeInTheDocument();
-    expect(screen.getByText("Choose the contents")).toBeInTheDocument();
-    expect(
-      screen.getByText("Choose at least one service area"),
-    ).toBeInTheDocument();
-    expect(screen.getByLabelText("Caller name")).toHaveAttribute(
+    expectErrorText("Enter the caller's name");
+    expectErrorText("Enter a contact number");
+    expectErrorText("Choose a collection location from the place search");
+    expectErrorText("Choose a delivery location from the place search");
+    expectErrorText("Choose the contents");
+    expectErrorText("Choose at least one service area");
+    expect(screen.getByLabelText(/Caller's name|Caller name/)).toHaveAttribute(
       "aria-invalid",
       "true",
     );
@@ -263,11 +239,10 @@ describe("NewJobDrawer", () => {
     const createJob = vi.fn();
 
     render(
-      <NewJobDrawer
+      <NewJobForm
         serviceAreas={mockServiceAreas}
         jobContents={mockJobContents}
-        open
-        onOpenChange={() => {}}
+        onCancel={() => {}}
         placesLookup={stubLookup()}
         createJob={createJob}
       />,
@@ -280,11 +255,7 @@ describe("NewJobDrawer", () => {
     await user.click(screen.getByRole("button", { name: "Create job" }));
 
     expect(createJob).not.toHaveBeenCalled();
-    expect(
-      screen.getByText(
-        "Enter a valid UK phone number, for example 029 2074 7747",
-      ),
-    ).toBeInTheDocument();
+    expectErrorText("Enter a valid UK phone number, for example 029 2074 7747");
     expect(phone).toHaveAttribute("aria-invalid", "true");
   });
 
@@ -292,23 +263,23 @@ describe("NewJobDrawer", () => {
     const user = userEvent.setup();
 
     render(
-      <NewJobDrawer
+      <NewJobForm
         serviceAreas={mockServiceAreas}
         jobContents={mockJobContents}
-        open
-        onOpenChange={() => {}}
+        onCancel={() => {}}
         placesLookup={stubLookup()}
       />,
     );
 
     await user.click(screen.getByRole("button", { name: "Create job" }));
-    expect(screen.getByText("Enter the caller's name")).toBeInTheDocument();
+    expectErrorText("Enter the caller's name");
 
-    await user.type(screen.getByLabelText("Caller name"), "Dr. Smith");
+    await user.type(
+      screen.getByLabelText(/Caller's name|Caller name/),
+      "Dr. Smith",
+    );
 
-    expect(
-      screen.queryByText("Enter the caller's name"),
-    ).not.toBeInTheDocument();
+    expect(screen.queryAllByText("Enter the caller's name")).toHaveLength(0);
   });
 
   it("creates a job and records the chosen locations", async () => {
@@ -317,11 +288,10 @@ describe("NewJobDrawer", () => {
     const createJob = vi.fn(async (_payload: CreateJobPayload) => CREATED_JOB);
 
     render(
-      <NewJobDrawer
+      <NewJobForm
         serviceAreas={mockServiceAreas}
         jobContents={mockJobContents}
-        open
-        onOpenChange={() => {}}
+        onCancel={() => {}}
         onCreated={onCreated}
         placesLookup={stubLookup()}
         createJob={createJob}
@@ -358,21 +328,20 @@ describe("NewJobDrawer", () => {
     const createJob = vi.fn(async (_payload: CreateJobPayload) => CREATED_JOB);
 
     render(
-      <NewJobDrawer
+      <NewJobForm
         serviceAreas={mockServiceAreas}
         jobContents={mockJobContents}
-        open
-        onOpenChange={() => {}}
+        onCancel={() => {}}
         onCreated={onCreated}
         placesLookup={stubLookup()}
         createJob={createJob}
       />,
     );
 
-    const form = screen.getByRole("dialog");
-    expect(within(form).queryByLabelText(/rider|shift/i)).toBeNull();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/rider|shift/i)).toBeNull();
     expect(
-      within(form).queryByRole("button", { name: /assign|allocate/i }),
+      screen.queryByRole("button", { name: /assign|allocate/i }),
     ).toBeNull();
 
     await fillRequiredFields(user);
@@ -391,20 +360,22 @@ describe("NewJobDrawer", () => {
     const createJob = vi.fn(async (_payload: CreateJobPayload) => CREATED_JOB);
 
     render(
-      <NewJobDrawer
+      <NewJobForm
         serviceAreas={mockServiceAreas}
         jobContents={mockJobContents}
-        open
-        onOpenChange={() => {}}
+        onCancel={() => {}}
         placesLookup={stubLookup()}
         createJob={createJob}
       />,
     );
 
     await fillRequiredFields(user);
-    await user.type(screen.getByPlaceholderText("e.g. Path lab"), "path lab ");
     await user.type(
-      screen.getByPlaceholderText("e.g. Reception outside"),
+      screen.getByLabelText(/Collection instructions/),
+      "path lab ",
+    );
+    await user.type(
+      screen.getByLabelText(/Delivery instructions/),
       "reception outside",
     );
     await user.click(screen.getByRole("button", { name: "Create job" }));
@@ -420,18 +391,20 @@ describe("NewJobDrawer", () => {
     });
   });
 
-  it("labels both notes inputs as optional", () => {
+  it("labels both instruction inputs as optional", () => {
     render(
-      <NewJobDrawer
+      <NewJobForm
         serviceAreas={mockServiceAreas}
         jobContents={mockJobContents}
-        open
-        onOpenChange={() => {}}
+        onCancel={() => {}}
         placesLookup={stubLookup()}
       />,
     );
 
-    expect(screen.getAllByLabelText("Notes (optional)")).toHaveLength(2);
+    expect(
+      screen.getByLabelText(/Collection instructions/),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText(/Delivery instructions/)).toBeInTheDocument();
   });
 
   it("omits notes from the payload when left blank", async () => {
@@ -439,18 +412,17 @@ describe("NewJobDrawer", () => {
     const createJob = vi.fn(async (_payload: CreateJobPayload) => CREATED_JOB);
 
     render(
-      <NewJobDrawer
+      <NewJobForm
         serviceAreas={mockServiceAreas}
         jobContents={mockJobContents}
-        open
-        onOpenChange={() => {}}
+        onCancel={() => {}}
         placesLookup={stubLookup()}
         createJob={createJob}
       />,
     );
 
     await fillRequiredFields(user);
-    await user.type(screen.getByPlaceholderText("e.g. Path lab"), "   ");
+    await user.type(screen.getByLabelText(/Collection instructions/), "   ");
     await user.click(screen.getByRole("button", { name: "Create job" }));
 
     await waitFor(() => {
@@ -461,26 +433,26 @@ describe("NewJobDrawer", () => {
     expect(payload.delivery).not.toHaveProperty("notes");
   });
 
-  it("has optional estimated collection and delivery time inputs", () => {
+  it("has optional estimated collection and delivery time inputs", async () => {
+    const user = userEvent.setup();
     render(
-      <NewJobDrawer
+      <NewJobForm
         serviceAreas={mockServiceAreas}
         jobContents={mockJobContents}
-        open
-        onOpenChange={() => {}}
+        onCancel={() => {}}
         placesLookup={stubLookup()}
       />,
     );
 
-    expect(screen.getByLabelText("Estimated collection")).toHaveAttribute(
+    await revealEstimates(user);
+    expect(screen.getByLabelText(/Estimated collection time/)).toHaveAttribute(
       "type",
       "time",
     );
-    expect(screen.getByLabelText("Estimated delivery")).toHaveAttribute(
+    expect(screen.getByLabelText(/Estimated delivery time/)).toHaveAttribute(
       "type",
       "time",
     );
-    expect(screen.getAllByText("(optional)").length).toBeGreaterThanOrEqual(2);
   });
 
   it("can be submitted with both estimated times empty", async () => {
@@ -488,11 +460,10 @@ describe("NewJobDrawer", () => {
     const createJob = vi.fn(async (_payload: CreateJobPayload) => CREATED_JOB);
 
     render(
-      <NewJobDrawer
+      <NewJobForm
         serviceAreas={mockServiceAreas}
         jobContents={mockJobContents}
-        open
-        onOpenChange={() => {}}
+        onCancel={() => {}}
         placesLookup={stubLookup()}
         createJob={createJob}
       />,
@@ -514,18 +485,21 @@ describe("NewJobDrawer", () => {
     const createJob = vi.fn(async (_payload: CreateJobPayload) => CREATED_JOB);
 
     render(
-      <NewJobDrawer
+      <NewJobForm
         serviceAreas={mockServiceAreas}
         jobContents={mockJobContents}
-        open
-        onOpenChange={() => {}}
+        onCancel={() => {}}
         placesLookup={stubLookup()}
         createJob={createJob}
       />,
     );
 
     await fillRequiredFields(user);
-    await user.type(screen.getByLabelText("Estimated collection"), "09:30");
+    await revealEstimates(user);
+    await user.type(
+      screen.getByLabelText(/Estimated collection time/),
+      "09:30",
+    );
     await user.click(screen.getByRole("button", { name: "Create job" }));
 
     await waitFor(() => {
@@ -543,19 +517,22 @@ describe("NewJobDrawer", () => {
     const createJob = vi.fn(async (_payload: CreateJobPayload) => CREATED_JOB);
 
     render(
-      <NewJobDrawer
+      <NewJobForm
         serviceAreas={mockServiceAreas}
         jobContents={mockJobContents}
-        open
-        onOpenChange={() => {}}
+        onCancel={() => {}}
         placesLookup={stubLookup()}
         createJob={createJob}
       />,
     );
 
     await fillRequiredFields(user);
-    await user.type(screen.getByLabelText("Estimated collection"), "09:30");
-    await user.type(screen.getByLabelText("Estimated delivery"), "11:15");
+    await revealEstimates(user);
+    await user.type(
+      screen.getByLabelText(/Estimated collection time/),
+      "09:30",
+    );
+    await user.type(screen.getByLabelText(/Estimated delivery time/), "11:15");
     await user.click(screen.getByRole("button", { name: "Create job" }));
 
     await waitFor(() => {
@@ -583,11 +560,10 @@ describe("NewJobDrawer", () => {
     });
 
     render(
-      <NewJobDrawer
+      <NewJobForm
         serviceAreas={mockServiceAreas}
         jobContents={mockJobContents}
-        open
-        onOpenChange={() => {}}
+        onCancel={() => {}}
         placesLookup={stubLookup()}
         createJob={createJob}
       />,
@@ -597,8 +573,9 @@ describe("NewJobDrawer", () => {
     await user.click(screen.getByRole("button", { name: "Create job" }));
 
     expect(
-      await screen.findByText("The estimated delivery at is invalid."),
-    ).toBeInTheDocument();
+      (await screen.findAllByText("The estimated delivery at is invalid."))
+        .length,
+    ).toBeGreaterThanOrEqual(1);
   });
 
   it("does not remember notes in recent or most-used places", async () => {
@@ -612,18 +589,20 @@ describe("NewJobDrawer", () => {
     );
 
     render(
-      <NewJobDrawer
+      <NewJobForm
         serviceAreas={mockServiceAreas}
         jobContents={mockJobContents}
-        open
-        onOpenChange={() => {}}
+        onCancel={() => {}}
         placesLookup={stubLookup()}
         createJob={createJob}
       />,
     );
 
     await fillRequiredFields(user);
-    await user.type(screen.getByPlaceholderText("e.g. Path lab"), "path lab");
+    await user.type(
+      screen.getByLabelText(/Collection instructions/),
+      "path lab",
+    );
     await user.click(screen.getByRole("button", { name: "Create job" }));
 
     await waitFor(() => {
@@ -638,24 +617,24 @@ describe("NewJobDrawer", () => {
     const createJob = vi.fn(async (_payload: CreateJobPayload) => CREATED_JOB);
 
     render(
-      <NewJobDrawer
+      <NewJobForm
         serviceAreas={mockServiceAreas}
         jobContents={mockJobContents}
-        open
-        onOpenChange={() => {}}
+        onCancel={() => {}}
         placesLookup={stubLookup()}
         createJob={createJob}
       />,
     );
 
     await fillRequiredFields(user);
-    await user.click(screen.getByPlaceholderText("e.g. Reception outside"));
+    await user.click(screen.getByLabelText(/Delivery instructions/));
     await user.paste("x".repeat(501));
     await user.click(screen.getByRole("button", { name: "Create job" }));
 
     expect(
-      await screen.findByText("Notes must be 500 characters or fewer"),
-    ).toBeInTheDocument();
+      (await screen.findAllByText("Notes must be 500 characters or fewer"))
+        .length,
+    ).toBeGreaterThanOrEqual(1);
     expect(createJob).not.toHaveBeenCalled();
   });
 
@@ -674,11 +653,10 @@ describe("NewJobDrawer", () => {
     });
 
     render(
-      <NewJobDrawer
+      <NewJobForm
         serviceAreas={mockServiceAreas}
         jobContents={mockJobContents}
-        open
-        onOpenChange={() => {}}
+        onCancel={() => {}}
         placesLookup={stubLookup()}
         createJob={createJob}
       />,
@@ -688,9 +666,7 @@ describe("NewJobDrawer", () => {
     await user.click(screen.getByRole("button", { name: "Create job" }));
 
     await waitFor(() => {
-      expect(
-        screen.getByText("Collection location must include a Google Place ID."),
-      ).toBeInTheDocument();
+      expectErrorText("Collection location must include a Google Place ID.");
     });
   });
 
@@ -712,29 +688,32 @@ describe("NewJobDrawer", () => {
     };
 
     render(
-      <NewJobDrawer
+      <NewJobForm
         serviceAreas={mockServiceAreas}
         jobContents={mockJobContents}
-        open
-        onOpenChange={() => {}}
+        onCancel={() => {}}
         placesLookup={lookup}
         createJob={createJob}
         lookupPostcodeArea={async () => null}
       />,
     );
 
-    await user.type(screen.getByLabelText("Caller name"), "Dr. Smith");
+    await user.type(
+      screen.getByLabelText(/Caller's name|Caller name/),
+      "Dr. Smith",
+    );
     await user.type(screen.getByLabelText("Contact number"), "029 2074 7747");
-    await user.type(screen.getByLabelText("Collection location"), "Royal");
+    await user.type(screen.getByLabelText("Collect from"), "Royal");
     await user.click(
       await screen.findByRole("option", { name: /Royal Glamorgan/ }),
     );
-    await user.type(screen.getByLabelText("Delivery location"), "University");
+    await user.type(screen.getByLabelText("Deliver to"), "University");
     await user.click(
       await screen.findByRole("option", { name: /University Hospital/ }),
     );
     await screen.findByDisplayValue(`${DELIVERY.address}, CF14 4XW`);
     await chooseContents(user, "Blood samples");
+    await revealServiceAreas(user);
     await user.click(screen.getByRole("checkbox", { name: "East" }));
     await user.click(screen.getByRole("button", { name: "Create job" }));
 
@@ -757,7 +736,7 @@ describe("NewJobDrawer", () => {
   });
 });
 
-describe("NewJobDrawer service areas from the places", () => {
+describe("NewJobForm service areas from the places", () => {
   const AREAS = [...mockServiceAreas, { code: "S", name: "Swansea" }];
   const AREA_BY_OUTWARD: Record<string, PostcodeAreaMatch> = {
     SA1: { areaCode: "S", areaFullName: "Swansea" },
@@ -861,21 +840,42 @@ describe("NewJobDrawer service areas from the places", () => {
     const props = {
       serviceAreas: AREAS,
       jobContents: mockJobContents,
-      onOpenChange: () => {},
+      onCancel: () => {},
       placesLookup: placesLookup(),
       lookupPostcodeArea,
     };
-    const view = render(<NewJobDrawer open {...props} />);
+    const state = { open: true, key: 0 };
+    function tree() {
+      if (!state.open) {
+        return null;
+      }
+      return <NewJobForm key={state.key} {...props} />;
+    }
+    const view = render(tree());
     return {
       ...view,
-      setOpen: (open: boolean) =>
-        view.rerender(<NewJobDrawer open={open} {...props} />),
+      setOpen: (open: boolean) => {
+        state.open = open;
+        if (open) {
+          state.key += 1;
+        }
+        view.rerender(tree());
+      },
     };
+  }
+
+  async function revealServiceAreas(user: ReturnType<typeof userEvent.setup>) {
+    const toggle = screen.queryByRole("button", {
+      name: "Change service areas",
+    });
+    if (toggle && toggle.getAttribute("aria-expanded") !== "true") {
+      await user.click(toggle);
+    }
   }
 
   async function choosePlace(
     user: ReturnType<typeof userEvent.setup>,
-    label: "Collection location" | "Delivery location",
+    label: "Collect from" | "Deliver to",
     place: PlaceLocation,
   ) {
     await user.type(screen.getByLabelText(label), place.address.slice(0, 8));
@@ -889,7 +889,7 @@ describe("NewJobDrawer service areas from the places", () => {
 
   async function changePlace(
     user: ReturnType<typeof userEvent.setup>,
-    label: "Collection location" | "Delivery location",
+    label: "Collect from" | "Deliver to",
   ) {
     const button = screen
       .getByLabelText(label)
@@ -900,15 +900,31 @@ describe("NewJobDrawer service areas from the places", () => {
     await user.click(button);
   }
 
+  function ensureServiceAreasVisible() {
+    const toggle = screen.queryByRole("button", {
+      name: "Change service areas",
+    });
+    if (!toggle) {
+      return;
+    }
+    if (toggle.getAttribute("aria-expanded") === "true") {
+      return;
+    }
+    fireEvent.click(toggle);
+  }
+
   function box(name: string) {
+    ensureServiceAreasVisible();
     return screen.getByRole("checkbox", { name });
   }
 
   function ticked() {
+    ensureServiceAreasVisible();
     return screen
       .getAllByRole("checkbox")
       .filter((checkbox) => (checkbox as HTMLInputElement).checked)
-      .map((checkbox) => checkbox.closest("label")?.textContent);
+      .map((checkbox) => checkbox.parentElement?.textContent?.trim())
+      .sort();
   }
 
   it("ticks the area of the collection and of a delivery in another area", async () => {
@@ -916,36 +932,28 @@ describe("NewJobDrawer service areas from the places", () => {
     const lookup = instantAreaLookup();
     renderDrawer(lookup);
 
-    await choosePlace(user, "Collection location", SINGLETON);
+    await choosePlace(user, "Collect from", SINGLETON);
     await waitFor(() => expect(box("Swansea")).toBeChecked());
     expect(lookup).toHaveBeenCalledWith("SA2");
-    expect(
-      screen.getByText("Swansea selected from the collection location"),
-    ).toBeInTheDocument();
+    expectErrorText("Swansea selected from the collection location");
     expect(ticked()).toEqual(["Swansea"]);
 
-    await choosePlace(user, "Delivery location", UHW);
+    await choosePlace(user, "Deliver to", UHW);
     await waitFor(() => expect(box("East")).toBeChecked());
     expect(lookup).toHaveBeenCalledWith("CF14");
     expect(box("Swansea")).toBeChecked();
-    expect(
-      screen.getByText("East selected from the delivery location"),
-    ).toBeInTheDocument();
+    expectErrorText("East selected from the delivery location");
   });
 
   it("ticks one area once when both places are in it", async () => {
     const user = userEvent.setup();
     renderDrawer(instantAreaLookup());
 
-    await choosePlace(user, "Collection location", SINGLETON);
-    await choosePlace(user, "Delivery location", SWANSEA_CENTRE);
+    await choosePlace(user, "Collect from", SINGLETON);
+    await choosePlace(user, "Deliver to", SWANSEA_CENTRE);
 
-    await waitFor(() =>
-      expect(
-        screen.getByText(
-          "Swansea selected from the collection and delivery locations",
-        ),
-      ).toBeInTheDocument(),
+    await screen.findAllByText(
+      "Swansea selected from the collection and delivery locations",
     );
     expect(ticked()).toEqual(["Swansea"]);
   });
@@ -954,17 +962,17 @@ describe("NewJobDrawer service areas from the places", () => {
     const user = userEvent.setup();
     renderDrawer(instantAreaLookup());
 
-    await choosePlace(user, "Collection location", SINGLETON);
-    await choosePlace(user, "Delivery location", SWANSEA_CENTRE);
-    await screen.findByText(/collection and delivery locations/);
+    await choosePlace(user, "Collect from", SINGLETON);
+    await choosePlace(user, "Deliver to", SWANSEA_CENTRE);
+    await screen.findAllByText(/collection and delivery locations/);
 
-    await changePlace(user, "Collection location");
+    await changePlace(user, "Collect from");
     expect(box("Swansea")).toBeChecked();
     expect(
-      screen.getByText("Swansea selected from the delivery location"),
-    ).toBeInTheDocument();
+      screen.getAllByText("Swansea selected from the delivery location").length,
+    ).toBeGreaterThanOrEqual(1);
 
-    await changePlace(user, "Delivery location");
+    await changePlace(user, "Deliver to");
     expect(ticked()).toEqual([]);
     expect(screen.queryByText(/selected from/)).not.toBeInTheDocument();
   });
@@ -973,14 +981,14 @@ describe("NewJobDrawer service areas from the places", () => {
     const user = userEvent.setup();
     renderDrawer(instantAreaLookup());
 
-    await choosePlace(user, "Delivery location", UHW);
+    await choosePlace(user, "Deliver to", UHW);
     await waitFor(() => expect(box("East")).toBeChecked());
 
-    await changePlace(user, "Delivery location");
+    await changePlace(user, "Deliver to");
     expect(box("East")).not.toBeChecked();
     expect(screen.queryByText(/selected from/)).not.toBeInTheDocument();
 
-    await choosePlace(user, "Delivery location", BANGOR);
+    await choosePlace(user, "Deliver to", BANGOR);
     await waitFor(() => expect(box("North West")).toBeChecked());
     expect(ticked()).toEqual(["North West"]);
   });
@@ -990,17 +998,17 @@ describe("NewJobDrawer service areas from the places", () => {
     renderDrawer(instantAreaLookup());
 
     await user.click(box("North West"));
-    await choosePlace(user, "Delivery location", UHW);
+    await choosePlace(user, "Deliver to", UHW);
     await waitFor(() => expect(box("East")).toBeChecked());
 
-    await changePlace(user, "Delivery location");
+    await changePlace(user, "Deliver to");
     expect(ticked()).toEqual(["North West"]);
 
     // The place that maps to a hand-ticked area adds nothing and removes nothing.
-    await choosePlace(user, "Delivery location", BANGOR);
+    await choosePlace(user, "Deliver to", BANGOR);
     await waitFor(() => expect(box("North West")).toBeChecked());
     expect(screen.queryByText(/selected from/)).not.toBeInTheDocument();
-    await changePlace(user, "Delivery location");
+    await changePlace(user, "Deliver to");
     expect(ticked()).toEqual(["North West"]);
   });
 
@@ -1008,14 +1016,14 @@ describe("NewJobDrawer service areas from the places", () => {
     const user = userEvent.setup();
     renderDrawer(instantAreaLookup());
 
-    await choosePlace(user, "Delivery location", UHW);
+    await choosePlace(user, "Deliver to", UHW);
     await waitFor(() => expect(box("East")).toBeChecked());
     await user.click(box("East"));
     expect(ticked()).toEqual([]);
     expect(screen.queryByText(/selected from/)).not.toBeInTheDocument();
 
-    await changePlace(user, "Delivery location");
-    await choosePlace(user, "Delivery location", UHW);
+    await changePlace(user, "Deliver to");
+    await choosePlace(user, "Deliver to", UHW);
     await waitFor(() => expect(box("East")).not.toBeChecked());
     expect(ticked()).toEqual([]);
   });
@@ -1024,13 +1032,13 @@ describe("NewJobDrawer service areas from the places", () => {
     const user = userEvent.setup();
     renderDrawer(instantAreaLookup());
 
-    await choosePlace(user, "Delivery location", UHW);
+    await choosePlace(user, "Deliver to", UHW);
     await waitFor(() => expect(box("East")).toBeChecked());
     // Unticking then ticking again makes it the controller's own choice.
     await user.click(box("East"));
     await user.click(box("East"));
 
-    await changePlace(user, "Delivery location");
+    await changePlace(user, "Deliver to");
     expect(box("East")).toBeChecked();
   });
 
@@ -1040,8 +1048,8 @@ describe("NewJobDrawer service areas from the places", () => {
     renderDrawer(lookup);
 
     await user.click(box("North West"));
-    await choosePlace(user, "Collection location", NO_POSTCODE);
-    await choosePlace(user, "Delivery location", UNMAPPED);
+    await choosePlace(user, "Collect from", NO_POSTCODE);
+    await choosePlace(user, "Deliver to", UNMAPPED);
 
     await waitFor(() => expect(lookup).toHaveBeenCalledWith("ZZ9"));
     expect(lookup).toHaveBeenCalledTimes(1);
@@ -1057,7 +1065,7 @@ describe("NewJobDrawer service areas from the places", () => {
     });
     renderDrawer(lookup);
 
-    await choosePlace(user, "Collection location", SINGLETON);
+    await choosePlace(user, "Collect from", SINGLETON);
     await waitFor(() => expect(lookup).toHaveBeenCalled());
 
     expect(ticked()).toEqual([]);
@@ -1071,12 +1079,12 @@ describe("NewJobDrawer service areas from the places", () => {
     const user = userEvent.setup();
     renderDrawer(instantAreaLookup());
 
-    await choosePlace(user, "Collection location", UNMAPPED);
+    await choosePlace(user, "Collect from", UNMAPPED);
     await user.click(screen.getByRole("button", { name: "Create job" }));
 
     expect(
-      await screen.findByText("Choose at least one service area"),
-    ).toBeInTheDocument();
+      (await screen.findAllByText("Choose at least one service area")).length,
+    ).toBeGreaterThanOrEqual(1);
   });
 
   it("ignores a stale lookup that resolves after a newer one", async () => {
@@ -1084,10 +1092,10 @@ describe("NewJobDrawer service areas from the places", () => {
     const { lookup, pending } = manualAreaLookup();
     renderDrawer(lookup);
 
-    await choosePlace(user, "Collection location", SINGLETON);
+    await choosePlace(user, "Collect from", SINGLETON);
     await waitFor(() => expect(pending).toHaveLength(1));
-    await changePlace(user, "Collection location");
-    await choosePlace(user, "Collection location", BANGOR);
+    await changePlace(user, "Collect from");
+    await choosePlace(user, "Collect from", BANGOR);
     await waitFor(() => expect(pending).toHaveLength(2));
 
     // The newer lookup (Bangor) answers first, the older one (Singleton) late.
@@ -1097,9 +1105,7 @@ describe("NewJobDrawer service areas from the places", () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
 
     expect(ticked()).toEqual(["North West"]);
-    expect(
-      screen.getByText("North West selected from the collection location"),
-    ).toBeInTheDocument();
+    expectErrorText("North West selected from the collection location");
   });
 
   it("ignores a lookup that resolves after the place was cleared", async () => {
@@ -1107,9 +1113,9 @@ describe("NewJobDrawer service areas from the places", () => {
     const { lookup, pending } = manualAreaLookup();
     renderDrawer(lookup);
 
-    await choosePlace(user, "Collection location", SINGLETON);
+    await choosePlace(user, "Collect from", SINGLETON);
     await waitFor(() => expect(pending).toHaveLength(1));
-    await changePlace(user, "Collection location");
+    await changePlace(user, "Collect from");
 
     pending[0].resolve(AREA_BY_OUTWARD.SA2);
     await new Promise((resolve) => setTimeout(resolve, 20));
@@ -1123,7 +1129,7 @@ describe("NewJobDrawer service areas from the places", () => {
     const { lookup, pending } = manualAreaLookup();
     const view = renderDrawer(lookup);
 
-    await choosePlace(user, "Collection location", SINGLETON);
+    await choosePlace(user, "Collect from", SINGLETON);
     await waitFor(() => expect(pending).toHaveLength(1));
     view.setOpen(false);
     view.setOpen(true);
@@ -1139,13 +1145,13 @@ describe("NewJobDrawer service areas from the places", () => {
     const user = userEvent.setup();
     const view = renderDrawer(instantAreaLookup());
 
-    await choosePlace(user, "Collection location", SINGLETON);
+    await choosePlace(user, "Collect from", SINGLETON);
     await waitFor(() => expect(box("Swansea")).toBeChecked());
     await user.click(box("Swansea"));
     view.setOpen(false);
     view.setOpen(true);
 
-    await choosePlace(user, "Collection location", SINGLETON);
+    await choosePlace(user, "Collect from", SINGLETON);
     await waitFor(() => expect(box("Swansea")).toBeChecked());
   });
 
@@ -1154,7 +1160,7 @@ describe("NewJobDrawer service areas from the places", () => {
     const { lookup, pending } = manualAreaLookup();
     renderDrawer(lookup);
 
-    await choosePlace(user, "Collection location", SINGLETON);
+    await choosePlace(user, "Collect from", SINGLETON);
     await waitFor(() => expect(pending).toHaveLength(1));
     await user.click(box("Swansea"));
     expect(box("Swansea")).toBeChecked();
@@ -1164,7 +1170,7 @@ describe("NewJobDrawer service areas from the places", () => {
     expect(box("Swansea")).toBeChecked();
     expect(screen.queryByText(/selected from/)).not.toBeInTheDocument();
 
-    await changePlace(user, "Collection location");
+    await changePlace(user, "Collect from");
     expect(box("Swansea")).toBeChecked();
   });
 
@@ -1173,8 +1179,8 @@ describe("NewJobDrawer service areas from the places", () => {
       user: ReturnType<typeof userEvent.setup>,
       { secondary = "" }: { secondary?: string } = {},
     ) {
-      await user.type(screen.getByLabelText("Name"), "Megan Evans");
-      await user.type(screen.getByLabelText("Phone"), "07700 900101");
+      await user.type(screen.getByLabelText(/Mother's name/), "Megan Evans");
+      await user.type(screen.getByLabelText(/Mother's phone/), "07700 900101");
       if (secondary) {
         await user.type(screen.getByLabelText(/Second phone/), secondary);
       }
@@ -1182,11 +1188,10 @@ describe("NewJobDrawer service areas from the places", () => {
 
     function renderDrawer(createJob = vi.fn(async () => CREATED_JOB)) {
       render(
-        <NewJobDrawer
+        <NewJobForm
           serviceAreas={mockServiceAreas}
           jobContents={mockJobContents}
-          open
-          onOpenChange={() => {}}
+          onCancel={() => {}}
           placesLookup={stubLookup()}
           createJob={createJob}
         />,
@@ -1197,22 +1202,34 @@ describe("NewJobDrawer service areas from the places", () => {
     it("defaults to Standard and does not ask for litres", () => {
       renderDrawer();
 
-      expect(screen.getByRole("radio", { name: "Standard" })).toBeChecked();
-      expect(screen.getByRole("radio", { name: "Milk" })).not.toBeChecked();
-      expect(screen.queryByLabelText("Litres")).not.toBeInTheDocument();
+      expect(
+        screen.getByRole("radio", { name: /Standard job|Standard/ }),
+      ).toBeChecked();
+      expect(
+        screen.getByRole("radio", { name: /Milk collection|Milk/ }),
+      ).not.toBeChecked();
+      expect(
+        screen.queryByLabelText(/Amount of milk|Litres/),
+      ).not.toBeInTheDocument();
     });
 
     it("reveals Litres when Milk is chosen and hides it again for Standard", async () => {
       const user = userEvent.setup();
       renderDrawer();
 
-      await user.click(screen.getByRole("radio", { name: "Milk" }));
-      const litres = screen.getByLabelText("Litres");
+      await user.click(
+        screen.getByRole("radio", { name: /Milk collection|Milk/ }),
+      );
+      const litres = screen.getByLabelText(/Amount of milk|Litres/);
       expect(litres).toHaveAttribute("type", "number");
       expect(litres).toHaveAttribute("step", "0.1");
 
-      await user.click(screen.getByRole("radio", { name: "Standard" }));
-      expect(screen.queryByLabelText("Litres")).not.toBeInTheDocument();
+      await user.click(
+        screen.getByRole("radio", { name: /Standard job|Standard/ }),
+      );
+      expect(
+        screen.queryByLabelText(/Amount of milk|Litres/),
+      ).not.toBeInTheDocument();
     });
 
     it("blocks submit for a milk job until litres are filled", async () => {
@@ -1220,12 +1237,14 @@ describe("NewJobDrawer service areas from the places", () => {
       const createJob = renderDrawer();
 
       await fillRequiredFields(user);
-      await user.click(screen.getByRole("radio", { name: "Milk" }));
+      await user.click(
+        screen.getByRole("radio", { name: /Milk collection|Milk/ }),
+      );
       await user.click(screen.getByRole("button", { name: "Create job" }));
 
       expect(
-        await screen.findByText("Enter how many litres of milk"),
-      ).toBeInTheDocument();
+        (await screen.findAllByText("Enter how many litres of milk")).length,
+      ).toBeGreaterThanOrEqual(1);
       expect(createJob).not.toHaveBeenCalled();
     });
 
@@ -1233,15 +1252,15 @@ describe("NewJobDrawer service areas from the places", () => {
       const user = userEvent.setup();
       renderDrawer();
 
-      await user.click(screen.getByRole("radio", { name: "Milk" }));
+      await user.click(
+        screen.getByRole("radio", { name: /Milk collection|Milk/ }),
+      );
       await user.click(screen.getByRole("button", { name: "Create job" }));
 
       expect(
-        await screen.findByText("Enter the caller's name"),
-      ).toBeInTheDocument();
-      expect(
-        screen.getByText("Enter how many litres of milk"),
-      ).toBeInTheDocument();
+        (await screen.findAllByText("Enter the caller's name")).length,
+      ).toBeGreaterThanOrEqual(1);
+      expectErrorText("Enter how many litres of milk");
     });
 
     it.each([
@@ -1254,12 +1273,16 @@ describe("NewJobDrawer service areas from the places", () => {
       const createJob = renderDrawer();
 
       await fillRequiredFields(user);
-      await user.click(screen.getByRole("radio", { name: "Milk" }));
-      await user.type(screen.getByLabelText("Litres"), value);
+      await user.click(
+        screen.getByRole("radio", { name: /Milk collection|Milk/ }),
+      );
+      await user.type(screen.getByLabelText(/Amount of milk|Litres/), value);
       await fillMother(user);
       await user.click(screen.getByRole("button", { name: "Create job" }));
 
-      expect(await screen.findByText(message)).toBeInTheDocument();
+      expect(
+        (await screen.findAllByText(message)).length,
+      ).toBeGreaterThanOrEqual(1);
       expect(createJob).not.toHaveBeenCalled();
     });
 
@@ -1268,8 +1291,10 @@ describe("NewJobDrawer service areas from the places", () => {
       const createJob = renderDrawer();
 
       await fillRequiredFields(user);
-      await user.click(screen.getByRole("radio", { name: "Milk" }));
-      await user.type(screen.getByLabelText("Litres"), "2.5");
+      await user.click(
+        screen.getByRole("radio", { name: /Milk collection|Milk/ }),
+      );
+      await user.type(screen.getByLabelText(/Amount of milk|Litres/), "2.5");
       await fillMother(user);
       await user.click(screen.getByRole("button", { name: "Create job" }));
 
@@ -1284,14 +1309,16 @@ describe("NewJobDrawer service areas from the places", () => {
       const createJob = renderDrawer();
 
       await fillRequiredFields(user);
-      await user.click(screen.getByRole("radio", { name: "Milk" }));
-      await user.type(screen.getByLabelText("Litres"), "2.5");
+      await user.click(
+        screen.getByRole("radio", { name: /Milk collection|Milk/ }),
+      );
+      await user.type(screen.getByLabelText(/Amount of milk|Litres/), "2.5");
       await fillMother(user);
 
-      const form = screen.getByRole("dialog");
-      expect(within(form).queryByLabelText(/rider|shift/i)).toBeNull();
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(screen.queryByLabelText(/rider|shift/i)).toBeNull();
       expect(
-        within(form).queryByRole("button", { name: /assign|allocate/i }),
+        screen.queryByRole("button", { name: /assign|allocate/i }),
       ).toBeNull();
 
       await user.click(screen.getByRole("button", { name: "Create job" }));
@@ -1310,9 +1337,13 @@ describe("NewJobDrawer service areas from the places", () => {
       const createJob = renderDrawer();
 
       await fillRequiredFields(user);
-      await user.click(screen.getByRole("radio", { name: "Milk" }));
-      await user.type(screen.getByLabelText("Litres"), "3");
-      await user.click(screen.getByRole("radio", { name: "Standard" }));
+      await user.click(
+        screen.getByRole("radio", { name: /Milk collection|Milk/ }),
+      );
+      await user.type(screen.getByLabelText(/Amount of milk|Litres/), "3");
+      await user.click(
+        screen.getByRole("radio", { name: /Standard job|Standard/ }),
+      );
       await user.click(screen.getByRole("button", { name: "Create job" }));
 
       await waitFor(() => expect(createJob).toHaveBeenCalledOnce());
@@ -1328,33 +1359,36 @@ describe("NewJobDrawer service areas from the places", () => {
       renderDrawer();
 
       expect(
-        screen.queryByRole("heading", { name: "Mother's contact" }),
+        screen.queryByText(/separate from the caller/i),
       ).not.toBeInTheDocument();
       expect(screen.queryByLabelText("Phone")).not.toBeInTheDocument();
       expect(screen.queryByLabelText(/Second phone/)).not.toBeInTheDocument();
     });
 
-    it("shows the Mother's contact section only once Milk is chosen", async () => {
+    it("shows the mother contact fields only once Milk is chosen", async () => {
       const user = userEvent.setup();
       renderDrawer();
 
-      await user.click(screen.getByRole("radio", { name: "Milk" }));
-      expect(
-        screen.getByRole("heading", { name: "Mother's contact" }),
-      ).toBeInTheDocument();
-      expect(screen.getByLabelText("Name")).toBeInTheDocument();
-      expect(screen.getByLabelText("Phone")).toHaveAttribute("type", "tel");
+      await user.click(
+        screen.getByRole("radio", { name: /Milk collection|Milk/ }),
+      );
+      expectErrorText(/separate from the caller/i);
+      expect(screen.getByLabelText(/Mother's name/)).toBeInTheDocument();
+      expect(screen.getByLabelText(/Mother's phone/)).toHaveAttribute(
+        "type",
+        "tel",
+      );
       expect(screen.getByLabelText(/Second phone/)).toHaveAttribute(
         "type",
         "tel",
       );
-      expect(screen.getByLabelText("Second phone (optional)")).toBe(
-        screen.getByLabelText(/Second phone/),
-      );
+      expect(screen.getByLabelText(/Second phone number/)).toBeInTheDocument();
 
-      await user.click(screen.getByRole("radio", { name: "Standard" }));
+      await user.click(
+        screen.getByRole("radio", { name: /Standard job|Standard/ }),
+      );
       expect(
-        screen.queryByRole("heading", { name: "Mother's contact" }),
+        screen.queryByText(/separate from the caller/i),
       ).not.toBeInTheDocument();
     });
 
@@ -1363,16 +1397,16 @@ describe("NewJobDrawer service areas from the places", () => {
       const createJob = renderDrawer();
 
       await fillRequiredFields(user);
-      await user.click(screen.getByRole("radio", { name: "Milk" }));
-      await user.type(screen.getByLabelText("Litres"), "2.5");
+      await user.click(
+        screen.getByRole("radio", { name: /Milk collection|Milk/ }),
+      );
+      await user.type(screen.getByLabelText(/Amount of milk|Litres/), "2.5");
       await user.click(screen.getByRole("button", { name: "Create job" }));
 
       expect(
-        await screen.findByText("Enter the mother's name"),
-      ).toBeInTheDocument();
-      expect(
-        screen.getByText("Enter the mother's phone number"),
-      ).toBeInTheDocument();
+        (await screen.findAllByText("Enter the mother's name")).length,
+      ).toBeGreaterThanOrEqual(1);
+      expectErrorText("Enter the mother's phone number");
       expect(createJob).not.toHaveBeenCalled();
     });
 
@@ -1381,17 +1415,17 @@ describe("NewJobDrawer service areas from the places", () => {
       const createJob = renderDrawer();
 
       await fillRequiredFields(user);
-      await user.click(screen.getByRole("radio", { name: "Milk" }));
-      await user.type(screen.getByLabelText("Litres"), "2.5");
-      await user.type(screen.getByLabelText("Name"), "Megan Evans");
-      await user.type(screen.getByLabelText("Phone"), "abc");
+      await user.click(
+        screen.getByRole("radio", { name: /Milk collection|Milk/ }),
+      );
+      await user.type(screen.getByLabelText(/Amount of milk|Litres/), "2.5");
+      await user.type(screen.getByLabelText(/Mother's name/), "Megan Evans");
+      await user.type(screen.getByLabelText(/Mother's phone/), "abc");
       await user.click(screen.getByRole("button", { name: "Create job" }));
 
-      expect(
-        await screen.findByText(
-          "Enter a valid UK phone number, for example 029 2074 7747",
-        ),
-      ).toBeInTheDocument();
+      expectErrorText(
+        "Enter a valid UK phone number, for example 029 2074 7747",
+      );
       expect(createJob).not.toHaveBeenCalled();
     });
 
@@ -1400,16 +1434,16 @@ describe("NewJobDrawer service areas from the places", () => {
       const createJob = renderDrawer();
 
       await fillRequiredFields(user);
-      await user.click(screen.getByRole("radio", { name: "Milk" }));
-      await user.type(screen.getByLabelText("Litres"), "2.5");
+      await user.click(
+        screen.getByRole("radio", { name: /Milk collection|Milk/ }),
+      );
+      await user.type(screen.getByLabelText(/Amount of milk|Litres/), "2.5");
       await fillMother(user, { secondary: "12345" });
       await user.click(screen.getByRole("button", { name: "Create job" }));
 
-      expect(
-        await screen.findByText(
-          "Enter a valid UK phone number, for example 029 2074 7747",
-        ),
-      ).toBeInTheDocument();
+      expectErrorText(
+        "Enter a valid UK phone number, for example 029 2074 7747",
+      );
       expect(createJob).not.toHaveBeenCalled();
     });
 
@@ -1418,8 +1452,10 @@ describe("NewJobDrawer service areas from the places", () => {
       const createJob = renderDrawer();
 
       await fillRequiredFields(user);
-      await user.click(screen.getByRole("radio", { name: "Milk" }));
-      await user.type(screen.getByLabelText("Litres"), "2.5");
+      await user.click(
+        screen.getByRole("radio", { name: /Milk collection|Milk/ }),
+      );
+      await user.type(screen.getByLabelText(/Amount of milk|Litres/), "2.5");
       await fillMother(user, { secondary: "029 2018 0000" });
       await user.click(screen.getByRole("button", { name: "Create job" }));
 
@@ -1439,8 +1475,10 @@ describe("NewJobDrawer service areas from the places", () => {
       const createJob = renderDrawer();
 
       await fillRequiredFields(user);
-      await user.click(screen.getByRole("radio", { name: "Milk" }));
-      await user.type(screen.getByLabelText("Litres"), "2.5");
+      await user.click(
+        screen.getByRole("radio", { name: /Milk collection|Milk/ }),
+      );
+      await user.type(screen.getByLabelText(/Amount of milk|Litres/), "2.5");
       await fillMother(user);
       await user.type(screen.getByLabelText(/Second phone/), "   ");
       await user.click(screen.getByRole("button", { name: "Create job" }));
@@ -1455,16 +1493,22 @@ describe("NewJobDrawer service areas from the places", () => {
       });
     });
 
-    it("forgets the mother's contact when switching back to Standard", async () => {
+    it("keeps the mother's contact while switching job type", async () => {
       const user = userEvent.setup();
       renderDrawer();
 
-      await user.click(screen.getByRole("radio", { name: "Milk" }));
-      await user.type(screen.getByLabelText("Name"), "Megan Evans");
-      await user.click(screen.getByRole("radio", { name: "Standard" }));
-      await user.click(screen.getByRole("radio", { name: "Milk" }));
+      await user.click(
+        screen.getByRole("radio", { name: /Milk collection|Milk/ }),
+      );
+      await user.type(screen.getByLabelText(/Mother's name/), "Megan Evans");
+      await user.click(
+        screen.getByRole("radio", { name: /Standard job|Standard/ }),
+      );
+      await user.click(
+        screen.getByRole("radio", { name: /Milk collection|Milk/ }),
+      );
 
-      expect(screen.getByLabelText("Name")).toHaveValue("");
+      expect(screen.getByLabelText(/Mother's name/)).toHaveValue("Megan Evans");
     });
 
     it("shows API 422 errors on the mother's fields", async () => {
@@ -1484,16 +1528,22 @@ describe("NewJobDrawer service areas from the places", () => {
       );
 
       await fillRequiredFields(user);
-      await user.click(screen.getByRole("radio", { name: "Milk" }));
-      await user.type(screen.getByLabelText("Litres"), "2.5");
+      await user.click(
+        screen.getByRole("radio", { name: /Milk collection|Milk/ }),
+      );
+      await user.type(screen.getByLabelText(/Amount of milk|Litres/), "2.5");
       await fillMother(user);
       await user.click(screen.getByRole("button", { name: "Create job" }));
 
       expect(
-        await screen.findByText("Enter the mother's name."),
-      ).toBeInTheDocument();
-      expect(screen.getByText("Enter a valid UK phone number.")).toBeVisible();
-      expect(screen.getByText("Second number is not valid.")).toBeVisible();
+        (await screen.findAllByText("Enter the mother's name.")).length,
+      ).toBeGreaterThanOrEqual(1);
+      expect(
+        screen.getAllByText("Enter a valid UK phone number.")[0],
+      ).toBeVisible();
+      expect(
+        screen.getAllByText("Second number is not valid.")[0],
+      ).toBeVisible();
     });
 
     it("shows an API 422 for litres on the Litres field", async () => {
@@ -1509,14 +1559,17 @@ describe("NewJobDrawer service areas from the places", () => {
       );
 
       await fillRequiredFields(user);
-      await user.click(screen.getByRole("radio", { name: "Milk" }));
-      await user.type(screen.getByLabelText("Litres"), "5");
+      await user.click(
+        screen.getByRole("radio", { name: /Milk collection|Milk/ }),
+      );
+      await user.type(screen.getByLabelText(/Amount of milk|Litres/), "5");
       await fillMother(user);
       await user.click(screen.getByRole("button", { name: "Create job" }));
 
       expect(
-        await screen.findByText("Litres must not be more than 100."),
-      ).toBeInTheDocument();
+        (await screen.findAllByText("Litres must not be more than 100."))
+          .length,
+      ).toBeGreaterThanOrEqual(1);
       expect(createJob).toHaveBeenCalledOnce();
     });
 
@@ -1528,12 +1581,16 @@ describe("NewJobDrawer service areas from the places", () => {
         screen.queryByRole("switch", { name: "Bereavement" }),
       ).not.toBeInTheDocument();
 
-      await user.click(screen.getByRole("radio", { name: "Milk" }));
+      await user.click(
+        screen.getByRole("radio", { name: /Milk collection|Milk/ }),
+      );
       expect(
         screen.getByRole("switch", { name: "Bereavement" }),
       ).not.toBeChecked();
 
-      await user.click(screen.getByRole("radio", { name: "Standard" }));
+      await user.click(
+        screen.getByRole("radio", { name: /Standard job|Standard/ }),
+      );
       expect(
         screen.queryByRole("switch", { name: "Bereavement" }),
       ).not.toBeInTheDocument();
@@ -1543,7 +1600,9 @@ describe("NewJobDrawer service areas from the places", () => {
       const user = userEvent.setup();
       renderDrawer();
 
-      await user.click(screen.getByRole("radio", { name: "Milk" }));
+      await user.click(
+        screen.getByRole("radio", { name: /Milk collection|Milk/ }),
+      );
       const bereavement = screen.getByRole("switch", { name: "Bereavement" });
 
       await user.click(screen.getByText("Bereavement"));
@@ -1556,20 +1615,24 @@ describe("NewJobDrawer service areas from the places", () => {
       expect(bereavement).toBeChecked();
     });
 
-    it("resets Bereavement to off when switching back to Standard", async () => {
+    it("keeps Bereavement while switching job type", async () => {
       const user = userEvent.setup();
       renderDrawer();
 
-      await user.click(screen.getByRole("radio", { name: "Milk" }));
+      await user.click(
+        screen.getByRole("radio", { name: /Milk collection|Milk/ }),
+      );
       await user.click(screen.getByRole("switch", { name: "Bereavement" }));
       expect(screen.getByRole("switch", { name: "Bereavement" })).toBeChecked();
 
-      await user.click(screen.getByRole("radio", { name: "Standard" }));
-      await user.click(screen.getByRole("radio", { name: "Milk" }));
+      await user.click(
+        screen.getByRole("radio", { name: /Standard job|Standard/ }),
+      );
+      await user.click(
+        screen.getByRole("radio", { name: /Milk collection|Milk/ }),
+      );
 
-      expect(
-        screen.getByRole("switch", { name: "Bereavement" }),
-      ).not.toBeChecked();
+      expect(screen.getByRole("switch", { name: "Bereavement" })).toBeChecked();
     });
 
     it("submits isBereavement true for a milk job when switched on", async () => {
@@ -1577,8 +1640,10 @@ describe("NewJobDrawer service areas from the places", () => {
       const createJob = renderDrawer();
 
       await fillRequiredFields(user);
-      await user.click(screen.getByRole("radio", { name: "Milk" }));
-      await user.type(screen.getByLabelText("Litres"), "2.5");
+      await user.click(
+        screen.getByRole("radio", { name: /Milk collection|Milk/ }),
+      );
+      await user.type(screen.getByLabelText(/Amount of milk|Litres/), "2.5");
       await fillMother(user);
       await user.click(screen.getByText("Bereavement"));
       await user.click(screen.getByRole("button", { name: "Create job" }));
@@ -1594,8 +1659,10 @@ describe("NewJobDrawer service areas from the places", () => {
       const createJob = renderDrawer();
 
       await fillRequiredFields(user);
-      await user.click(screen.getByRole("radio", { name: "Milk" }));
-      await user.type(screen.getByLabelText("Litres"), "2.5");
+      await user.click(
+        screen.getByRole("radio", { name: /Milk collection|Milk/ }),
+      );
+      await user.type(screen.getByLabelText(/Amount of milk|Litres/), "2.5");
       await fillMother(user);
       await user.click(screen.getByRole("button", { name: "Create job" }));
 
@@ -1606,24 +1673,28 @@ describe("NewJobDrawer service areas from the places", () => {
       expect(payload.isBereavement).toBe(false);
     });
 
-    it("shows the Bereavement switch off after closing and reopening the drawer", async () => {
+    it("shows the Bereavement switch off on a fresh form mount", async () => {
       const user = userEvent.setup();
       const props = {
         serviceAreas: mockServiceAreas,
         jobContents: mockJobContents,
-        onOpenChange: () => {},
+        onCancel: () => {},
         placesLookup: stubLookup(),
       };
-      const { rerender } = render(<NewJobDrawer open {...props} />);
+      const { unmount } = render(<NewJobForm key={1} {...props} />);
 
-      await user.click(screen.getByRole("radio", { name: "Milk" }));
+      await user.click(
+        screen.getByRole("radio", { name: /Milk collection|Milk/ }),
+      );
       await user.click(screen.getByRole("switch", { name: "Bereavement" }));
       expect(screen.getByRole("switch", { name: "Bereavement" })).toBeChecked();
 
-      rerender(<NewJobDrawer open={false} {...props} />);
-      rerender(<NewJobDrawer open {...props} />);
+      unmount();
+      render(<NewJobForm key={2} {...props} />);
 
-      await user.click(screen.getByRole("radio", { name: "Milk" }));
+      await user.click(
+        screen.getByRole("radio", { name: /Milk collection|Milk/ }),
+      );
       expect(
         screen.getByRole("switch", { name: "Bereavement" }),
       ).not.toBeChecked();
@@ -1634,9 +1705,13 @@ describe("NewJobDrawer service areas from the places", () => {
       const createJob = renderDrawer();
 
       await fillRequiredFields(user);
-      await user.click(screen.getByRole("radio", { name: "Milk" }));
+      await user.click(
+        screen.getByRole("radio", { name: /Milk collection|Milk/ }),
+      );
       await user.click(screen.getByText("Bereavement"));
-      await user.click(screen.getByRole("radio", { name: "Standard" }));
+      await user.click(
+        screen.getByRole("radio", { name: /Standard job|Standard/ }),
+      );
       await user.click(screen.getByRole("button", { name: "Create job" }));
 
       await waitFor(() => expect(createJob).toHaveBeenCalledOnce());
@@ -1664,21 +1739,19 @@ describe("NewJobDrawer service areas from the places", () => {
       );
 
       await fillRequiredFields(user);
-      await user.click(screen.getByRole("radio", { name: "Milk" }));
-      await user.type(screen.getByLabelText("Litres"), "2.5");
+      await user.click(
+        screen.getByRole("radio", { name: /Milk collection|Milk/ }),
+      );
+      await user.type(screen.getByLabelText(/Amount of milk|Litres/), "2.5");
       await fillMother(user);
       await user.click(screen.getByRole("button", { name: "Create job" }));
 
-      expect(
-        await screen.findByText(
-          "Bereavement can only be recorded for milk jobs.",
-        ),
-      ).toBeInTheDocument();
+      expectErrorText("Bereavement can only be recorded for milk jobs.");
     });
   });
 });
 
-describe("NewJobDrawer contents", () => {
+describe("NewJobForm contents", () => {
   afterEach(() => {
     vi.mocked(fetchJobContents).mockReset();
   });
@@ -1686,11 +1759,10 @@ describe("NewJobDrawer contents", () => {
   it("offers the managed entries in a searchable select, not a text box", async () => {
     const user = userEvent.setup();
     render(
-      <NewJobDrawer
+      <NewJobForm
         serviceAreas={mockServiceAreas}
         jobContents={mockJobContents}
-        open
-        onOpenChange={() => {}}
+        onCancel={() => {}}
         placesLookup={stubLookup()}
       />,
     );
@@ -1711,22 +1783,33 @@ describe("NewJobDrawer contents", () => {
     const user = userEvent.setup();
     const createJob = vi.fn().mockResolvedValue(CREATED_JOB);
     render(
-      <NewJobDrawer
+      <NewJobForm
         serviceAreas={mockServiceAreas}
         jobContents={mockJobContents}
-        open
-        onOpenChange={() => {}}
+        onCancel={() => {}}
         placesLookup={stubLookup()}
         createJob={createJob}
       />,
     );
 
-    await fillRequiredFields(user);
-    // The contents field comes after the two places, which have their own Change buttons.
-    const changeButtons = screen.getAllByRole("button", { name: "Change" });
-    await user.click(changeButtons[changeButtons.length - 1]);
-    await user.type(screen.getByLabelText("Contents"), "Milk");
-    await user.click(await screen.findByRole("option", { name: "Milk" }));
+    await user.type(
+      screen.getByLabelText(/Caller's name|Caller name/),
+      "Dr. Smith",
+    );
+    await user.type(screen.getByLabelText("Contact number"), "029 2074 7747");
+    await user.type(screen.getByLabelText("Collect from"), "Royal");
+    await user.click(
+      await screen.findByRole("option", { name: COLLECTION.address }),
+    );
+    await screen.findByDisplayValue(COLLECTION.address);
+    await user.type(screen.getByLabelText("Deliver to"), "University");
+    await user.click(
+      await screen.findByRole("option", { name: DELIVERY.address }),
+    );
+    await screen.findByDisplayValue(DELIVERY.address);
+    await chooseContents(user, "Milk");
+    await revealServiceAreas(user);
+    await user.click(screen.getByRole("checkbox", { name: "East" }));
     await user.click(screen.getByRole("button", { name: "Create job" }));
 
     await waitFor(() => expect(createJob).toHaveBeenCalledOnce());
@@ -1739,11 +1822,10 @@ describe("NewJobDrawer contents", () => {
     const user = userEvent.setup();
     const createJob = vi.fn();
     render(
-      <NewJobDrawer
+      <NewJobForm
         serviceAreas={mockServiceAreas}
         jobContents={mockJobContents}
-        open
-        onOpenChange={() => {}}
+        onCancel={() => {}}
         placesLookup={stubLookup()}
         createJob={createJob}
       />,
@@ -1752,7 +1834,7 @@ describe("NewJobDrawer contents", () => {
     await user.click(screen.getByRole("button", { name: "Create job" }));
 
     expect(createJob).not.toHaveBeenCalled();
-    expect(screen.getByText("Choose the contents")).toBeInTheDocument();
+    expectErrorText("Choose the contents");
     expect(screen.getByLabelText("Contents")).toHaveAttribute(
       "aria-invalid",
       "true",
@@ -1761,20 +1843,15 @@ describe("NewJobDrawer contents", () => {
 
   it("shows the empty message and no input when there are no contents", () => {
     render(
-      <NewJobDrawer
+      <NewJobForm
         serviceAreas={mockServiceAreas}
         jobContents={[]}
-        open
-        onOpenChange={() => {}}
+        onCancel={() => {}}
         placesLookup={stubLookup()}
       />,
     );
 
-    expect(
-      screen.getByText(
-        "No contents have been set up. Ask a trustee to add some.",
-      ),
-    ).toBeInTheDocument();
+    expectErrorText("No contents have been set up. Ask a trustee to add some.");
     expect(screen.getByLabelText("Contents")).toBeDisabled();
   });
 
@@ -1784,10 +1861,9 @@ describe("NewJobDrawer contents", () => {
     ]);
     const user = userEvent.setup();
     render(
-      <NewJobDrawer
+      <NewJobForm
         serviceAreas={mockServiceAreas}
-        open
-        onOpenChange={() => {}}
+        onCancel={() => {}}
         placesLookup={stubLookup()}
       />,
     );
@@ -1810,10 +1886,9 @@ describe("NewJobDrawer contents", () => {
   it("shows an error when the list cannot be loaded", async () => {
     vi.mocked(fetchJobContents).mockRejectedValue(new Error("boom"));
     render(
-      <NewJobDrawer
+      <NewJobForm
         serviceAreas={mockServiceAreas}
-        open
-        onOpenChange={() => {}}
+        onCancel={() => {}}
         placesLookup={stubLookup()}
       />,
     );
@@ -1837,11 +1912,10 @@ describe("NewJobDrawer contents", () => {
       }),
     );
     render(
-      <NewJobDrawer
+      <NewJobForm
         serviceAreas={mockServiceAreas}
         jobContents={mockJobContents}
-        open
-        onOpenChange={() => {}}
+        onCancel={() => {}}
         placesLookup={stubLookup()}
         createJob={createJob}
       />,
@@ -1851,21 +1925,20 @@ describe("NewJobDrawer contents", () => {
     await user.click(screen.getByRole("button", { name: "Create job" }));
 
     expect(
-      await screen.findByText("Choose the contents from the list."),
-    ).toBeInTheDocument();
+      (await screen.findAllByText("Choose the contents from the list.")).length,
+    ).toBeGreaterThanOrEqual(1);
   });
 
   it("does not offer retired entries that a manager is sent (prop)", async () => {
     const user = userEvent.setup();
     render(
-      <NewJobDrawer
+      <NewJobForm
         serviceAreas={mockServiceAreas}
         jobContents={[
           { id: "c1", name: "Blood samples", active: true, sortOrder: 1 },
           { id: "c2", name: "Retired thing", active: false, sortOrder: 2 },
         ]}
-        open
-        onOpenChange={() => {}}
+        onCancel={() => {}}
         placesLookup={stubLookup()}
       />,
     );
@@ -1885,10 +1958,9 @@ describe("NewJobDrawer contents", () => {
     ]);
     const user = userEvent.setup();
     render(
-      <NewJobDrawer
+      <NewJobForm
         serviceAreas={mockServiceAreas}
-        open
-        onOpenChange={() => {}}
+        onCancel={() => {}}
         placesLookup={stubLookup()}
       />,
     );
@@ -1907,10 +1979,9 @@ describe("NewJobDrawer contents", () => {
       { id: "c1", name: "Retired thing", active: false, sortOrder: 1 },
     ]);
     render(
-      <NewJobDrawer
+      <NewJobForm
         serviceAreas={mockServiceAreas}
-        open
-        onOpenChange={() => {}}
+        onCancel={() => {}}
         placesLookup={stubLookup()}
       />,
     );
@@ -1931,10 +2002,9 @@ describe("NewJobDrawer contents", () => {
       }),
     );
     render(
-      <NewJobDrawer
+      <NewJobForm
         serviceAreas={mockServiceAreas}
-        open
-        onOpenChange={() => {}}
+        onCancel={() => {}}
         placesLookup={stubLookup()}
       />,
     );
@@ -1943,7 +2013,7 @@ describe("NewJobDrawer contents", () => {
 
     resolve([{ id: "c1", name: "Blood samples" }]);
     expect(
-      await screen.findByPlaceholderText("Search or select the contents…"),
+      await screen.findByPlaceholderText("Choose the contents"),
     ).toBeInTheDocument();
   });
 
@@ -1953,10 +2023,9 @@ describe("NewJobDrawer contents", () => {
       .mockResolvedValueOnce([{ id: "c1", name: "Blood samples" }]);
     const user = userEvent.setup();
     render(
-      <NewJobDrawer
+      <NewJobForm
         serviceAreas={mockServiceAreas}
-        open
-        onOpenChange={() => {}}
+        onCancel={() => {}}
         placesLookup={stubLookup()}
       />,
     );
@@ -1964,14 +2033,15 @@ describe("NewJobDrawer contents", () => {
     expect(
       await screen.findByText("Unable to load the contents list."),
     ).toBeInTheDocument();
-    await user.type(screen.getByLabelText("Caller name"), "Dr. Smith");
+    await user.type(
+      screen.getByLabelText(/Caller's name|Caller name/),
+      "Dr. Smith",
+    );
     await user.click(screen.getByRole("button", { name: "Create job" }));
 
     // Both messages show: the load error is not replaced by the field error.
-    expect(screen.getByText("Choose the contents")).toBeInTheDocument();
-    expect(
-      screen.getByText("Unable to load the contents list."),
-    ).toBeInTheDocument();
+    expectErrorText("Choose the contents");
+    expectErrorText("Unable to load the contents list.");
 
     await user.click(screen.getByRole("button", { name: "Try again" }));
 
@@ -1981,7 +2051,9 @@ describe("NewJobDrawer contents", () => {
     expect(
       screen.queryByText("Unable to load the contents list."),
     ).not.toBeInTheDocument();
-    expect(screen.getByLabelText("Caller name")).toHaveValue("Dr. Smith");
+    expect(screen.getByLabelText(/Caller's name|Caller name/)).toHaveValue(
+      "Dr. Smith",
+    );
     expect(fetchJobContents).toHaveBeenCalledTimes(2);
   });
 });

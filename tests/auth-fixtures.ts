@@ -12,7 +12,11 @@ export const mockAuthUser: AuthUser = {
   google_id: "google-123",
   email_verified_at: "2026-01-01T00:00:00.000000Z",
   roles: [Role.Controller],
-  settings: { showCompletedJobs: false },
+  settings: {
+    showCompletedJobs: false,
+    jobListSort: "createdAt",
+    jobListLayout: "list",
+  },
 };
 
 export function stubAuthenticatedFetch(user: AuthUser = mockAuthUser) {
@@ -29,6 +33,22 @@ export function stubAuthenticatedFetch(user: AuthUser = mockAuthUser) {
     }
     if (url.includes("/shifts/active")) {
       return jsonResponse({ data: [] });
+    }
+    if (url.includes("/service-areas")) {
+      return jsonResponse({
+        data: [
+          { code: "E", name: "East" },
+          { code: "NW", name: "North West" },
+        ],
+      });
+    }
+    if (url.includes("/job-contents")) {
+      return jsonResponse({
+        data: [
+          { id: "content-1", name: "Blood samples" },
+          { id: "content-2", name: "Medical samples" },
+        ],
+      });
     }
     if (url.includes("/bikes")) {
       return jsonResponse({ data: [] });

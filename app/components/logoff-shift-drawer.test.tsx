@@ -1,8 +1,14 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import { LogoffShiftDrawer } from "./logoff-shift-drawer";
+
+function setEndMileage(value: string) {
+  fireEvent.change(screen.getByLabelText("End mileage (miles)"), {
+    target: { value },
+  });
+}
 
 const SHIFT = {
   id: "sh1",
@@ -29,7 +35,9 @@ describe("LogoffShiftDrawer", () => {
       />,
     );
 
-    expect(screen.queryByLabelText("End mileage")).not.toBeInTheDocument();
+    expect(
+      screen.queryByLabelText("End mileage (miles)"),
+    ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("switch", { name: "Bike location" }),
     ).not.toBeInTheDocument();
@@ -72,10 +80,11 @@ describe("LogoffShiftDrawer", () => {
     expect(
       screen.getByRole("heading", { name: "Log off rider", level: 2 }),
     ).toBeInTheDocument();
-    expect(
-      screen.getByText("Mike Davies", { exact: false }),
-    ).toBeInTheDocument();
-    expect(screen.getByLabelText("End mileage")).toBeInTheDocument();
+    expect(screen.getByText("Rider shift")).toBeInTheDocument();
+    expect(screen.getAllByText("Mike Davies").length).toBeGreaterThan(0);
+    expect(screen.getByText("CF34 DEF")).toBeInTheDocument();
+    expect(screen.getByText(/On duty since/)).toBeInTheDocument();
+    expect(screen.getByLabelText("End mileage (miles)")).toBeInTheDocument();
   });
 
   it("disables Log off until a valid end mileage is entered", async () => {
@@ -92,12 +101,11 @@ describe("LogoffShiftDrawer", () => {
     const submitButton = screen.getByRole("button", { name: "Log off" });
     expect(submitButton).toBeDisabled();
 
-    await user.type(screen.getByLabelText("End mileage"), "9950");
+    setEndMileage("9950");
     expect(submitButton).toBeEnabled();
   });
 
   it("rejects an end mileage lower than the start mileage", async () => {
-    const user = userEvent.setup();
     render(
       <LogoffShiftDrawer
         open
@@ -107,7 +115,7 @@ describe("LogoffShiftDrawer", () => {
       />,
     );
 
-    await user.type(screen.getByLabelText("End mileage"), "100");
+    setEndMileage("100");
 
     expect(
       screen.getByText(/cannot be lower than the start mileage/i),
@@ -127,7 +135,7 @@ describe("LogoffShiftDrawer", () => {
       />,
     );
 
-    await user.type(screen.getByLabelText("End mileage"), "9950");
+    setEndMileage("9950");
     await user.type(screen.getByLabelText(/Faults/), "Rear brake feels soft");
     await user.click(screen.getByRole("button", { name: "Log off" }));
 
@@ -150,7 +158,7 @@ describe("LogoffShiftDrawer", () => {
       />,
     );
 
-    await user.type(screen.getByLabelText("End mileage"), "9950");
+    setEndMileage("9950");
     await user.click(screen.getByRole("button", { name: "Log off" }));
 
     expect(onLogoff).toHaveBeenCalledWith("sh1", {
@@ -190,7 +198,7 @@ describe("LogoffShiftDrawer", () => {
       />,
     );
 
-    await user.type(screen.getByLabelText("End mileage"), "9950");
+    setEndMileage("9950");
     await user.click(screen.getByRole("switch", { name: "Bike location" }));
     expect(screen.getByText("Kept at home overnight")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Log off" }));
@@ -214,7 +222,7 @@ describe("LogoffShiftDrawer", () => {
       />,
     );
 
-    await user.type(screen.getByLabelText("End mileage"), "10319");
+    setEndMileage("10319");
 
     expect(screen.queryByLabelText("Reason for the mileage")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Log off" }));
@@ -238,7 +246,7 @@ describe("LogoffShiftDrawer", () => {
       />,
     );
 
-    await user.type(screen.getByLabelText("End mileage"), "10320");
+    setEndMileage("10320");
 
     expect(
       screen.getByText(
@@ -247,13 +255,11 @@ describe("LogoffShiftDrawer", () => {
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Log off" })).toBeDisabled();
 
-    await user.type(screen.getByLabelText("Reason for the mileage"), "   ");
+    const reason = screen.getByLabelText("Reason for the mileage");
+    fireEvent.change(reason, { target: { value: "   " } });
     expect(screen.getByRole("button", { name: "Log off" })).toBeDisabled();
 
-    await user.type(
-      screen.getByLabelText("Reason for the mileage"),
-      "Long distance transfer",
-    );
+    fireEvent.change(reason, { target: { value: "Long distance transfer" } });
     await user.click(screen.getByRole("button", { name: "Log off" }));
 
     expect(onLogoff).toHaveBeenCalledWith("sh1", {
@@ -276,15 +282,12 @@ describe("LogoffShiftDrawer", () => {
       />,
     );
 
-    const endMileage = screen.getByLabelText("End mileage");
-    await user.type(endMileage, "10320");
-    await user.type(
-      screen.getByLabelText("Reason for the mileage"),
-      "Long distance transfer",
-    );
+    setEndMileage("10320");
+    fireEvent.change(screen.getByLabelText("Reason for the mileage"), {
+      target: { value: "Long distance transfer" },
+    });
 
-    await user.clear(endMileage);
-    await user.type(endMileage, "10319");
+    setEndMileage("10319");
     expect(screen.queryByLabelText("Reason for the mileage")).toBeNull();
 
     await user.click(screen.getByRole("button", { name: "Log off" }));
@@ -294,8 +297,7 @@ describe("LogoffShiftDrawer", () => {
       bikeKeptAt: "lockup",
     });
 
-    await user.clear(endMileage);
-    await user.type(endMileage, "10320");
+    setEndMileage("10320");
     expect(screen.getByLabelText("Reason for the mileage")).toHaveValue("");
   });
 
@@ -327,7 +329,7 @@ describe("LogoffShiftDrawer", () => {
       />,
     );
 
-    await user.type(screen.getByLabelText("End mileage"), "9950");
+    setEndMileage("9950");
     await user.click(screen.getByRole("switch", { name: "Bike location" }));
     expect(screen.getByRole("switch", { name: "Bike location" })).toBeChecked();
 
@@ -348,7 +350,7 @@ describe("LogoffShiftDrawer", () => {
       />,
     );
 
-    expect(screen.getByLabelText("End mileage")).toHaveValue(null);
+    expect(screen.getByLabelText("End mileage (miles)")).toHaveValue("");
     expect(
       screen.getByRole("switch", { name: "Bike location" }),
     ).not.toBeChecked();

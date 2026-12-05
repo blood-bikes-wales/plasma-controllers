@@ -146,11 +146,40 @@ describe("Job detail lifecycle", () => {
       await screen.findByRole("heading", { name: "JB-1042" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("heading", { name: "Allocate rider" }),
+      screen.getByRole("heading", { name: "Assign a rider" }),
     ).toBeInTheDocument();
     expect(
       screen.queryByRole("heading", { name: "Record collection" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("links controllers into the full-page editor", async () => {
+    const { router } = renderJobDetail();
+    const user = userEvent.setup();
+
+    expect(
+      await screen.findByRole("link", { name: "Edit job" }),
+    ).toHaveAttribute("href", `/jobs/${mockActiveJobs[0].id}/edit`);
+    expect(
+      screen.getByRole("link", { name: "Edit collection" }),
+    ).toHaveAttribute(
+      "href",
+      `/jobs/${mockActiveJobs[0].id}/edit?focus=collection`,
+    );
+    expect(screen.getByRole("link", { name: "Edit delivery" })).toHaveAttribute(
+      "href",
+      `/jobs/${mockActiveJobs[0].id}/edit?focus=delivery`,
+    );
+    expect(
+      screen.getByRole("link", { name: "Edit job details" }),
+    ).toHaveAttribute("href", `/jobs/${mockActiveJobs[0].id}/edit`);
+
+    await user.click(screen.getByRole("link", { name: "Edit job" }));
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe(
+        `/jobs/${mockActiveJobs[0].id}/edit`,
+      );
+    });
   });
 
   it("shows the Milk label and litres on a milk job", async () => {
@@ -320,7 +349,7 @@ describe("Job detail lifecycle", () => {
       await screen.findByRole("heading", { name: "JB-1042" }),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("heading", { name: "Allocate rider" }),
+      screen.queryByRole("heading", { name: "Assign a rider" }),
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("heading", { name: "Cancel job" }),
@@ -343,7 +372,7 @@ describe("Job detail lifecycle", () => {
     renderJobDetail();
 
     expect(
-      await screen.findByRole("heading", { name: "Allocate rider" }),
+      await screen.findByRole("heading", { name: "Assign a rider" }),
     ).toBeInTheDocument();
 
     await user.click(screen.getByLabelText("Active shift rider"));
@@ -360,7 +389,7 @@ describe("Job detail lifecycle", () => {
       screen.getByRole("heading", { name: "Record collection" }),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("heading", { name: "Allocate rider" }),
+      screen.queryByRole("heading", { name: "Assign a rider" }),
     ).not.toBeInTheDocument();
   });
 });
@@ -409,7 +438,7 @@ describe("Allocate rider on selection", () => {
     renderJobDetail();
 
     expect(
-      await screen.findByRole("heading", { name: "Allocate rider" }),
+      await screen.findByRole("heading", { name: "Assign a rider" }),
     ).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: /allocate rider/i }),
@@ -488,7 +517,7 @@ describe("Allocate rider on selection", () => {
     // Still a New job with the form on show.
     expect(screen.getByText("New")).toBeInTheDocument();
     expect(
-      screen.getByRole("heading", { name: "Allocate rider" }),
+      screen.getByRole("heading", { name: "Assign a rider" }),
     ).toBeInTheDocument();
 
     // And the controller can pick again.
@@ -531,7 +560,7 @@ describe("Allocate rider on selection", () => {
       await screen.findByRole("heading", { name: "Change rider" }),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("heading", { name: "Allocate rider" }),
+      screen.queryByRole("heading", { name: "Assign a rider" }),
     ).not.toBeInTheDocument();
     expect(screen.getByLabelText("New rider on shift")).toHaveValue(
       "Alex Morgan · CF12 ABC",
@@ -812,7 +841,7 @@ describe("Allocate rider on selection", () => {
       screen.queryByRole("heading", { name: "Change rider" }),
     ).not.toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent(message);
-    expect(screen.getByText("Collected")).toBeInTheDocument();
+    expect(screen.getAllByText("Collected").length).toBeGreaterThan(0);
 
     // One re-read, one allocate attempt: no loop.
     await new Promise((resolve) => setTimeout(resolve, 30));
@@ -915,7 +944,7 @@ describe("Allocate rider on selection", () => {
     renderJobDetail({ jobId: newJobId, active: [withoutActions] });
 
     expect(
-      await screen.findByRole("heading", { name: "Allocate rider" }),
+      await screen.findByRole("heading", { name: "Assign a rider" }),
     ).toBeInTheDocument();
   });
 });
@@ -1272,14 +1301,10 @@ describe("Job detail location notes", () => {
       ],
     });
 
-    const collectionNote = await screen.findByText("path lab");
-    const deliveryNote = screen.getByText("reception outside");
-    expect(collectionNote.previousElementSibling).toHaveTextContent(
-      baseJob.collection.address,
-    );
-    expect(deliveryNote.previousElementSibling).toHaveTextContent(
-      baseJob.delivery.address,
-    );
+    expect(await screen.findByText("path lab")).toBeInTheDocument();
+    expect(screen.getByText("reception outside")).toBeInTheDocument();
+    expect(screen.getByText(baseJob.collection.address)).toBeInTheDocument();
+    expect(screen.getByText(baseJob.delivery.address)).toBeInTheDocument();
   });
 
   it("shows only the note that was entered", async () => {
@@ -1293,10 +1318,8 @@ describe("Job detail location notes", () => {
       ],
     });
 
-    const collectionNote = await screen.findByText("path lab");
-    expect(collectionNote.parentElement?.children).toHaveLength(2);
-    const deliveryAddress = screen.getByText(baseJob.delivery.address);
-    expect(deliveryAddress.parentElement?.children).toHaveLength(1);
+    expect(await screen.findByText("path lab")).toBeInTheDocument();
+    expect(screen.queryByText("reception outside")).not.toBeInTheDocument();
   });
 
   it("hides the note lines when the notes are null or absent", async () => {
@@ -1451,11 +1474,11 @@ describe("Job detail relay arrival times", () => {
       });
 
       expect(
-        await screen.findByText(`${baseJob.collection.address}, CF72 8XR`),
+        await screen.findByText(baseJob.collection.address),
       ).toBeInTheDocument();
-      expect(
-        screen.getByText(`${baseJob.delivery.address}, CF14 4XW`),
-      ).toBeInTheDocument();
+      expect(screen.getByText("CF72 8XR")).toBeInTheDocument();
+      expect(screen.getByText(baseJob.delivery.address)).toBeInTheDocument();
+      expect(screen.getByText("CF14 4XW")).toBeInTheDocument();
     });
 
     it("does not repeat a postcode the address already contains", async () => {
@@ -1469,7 +1492,11 @@ describe("Job detail relay arrival times", () => {
         ],
       });
 
-      expect(await screen.findByText(address)).toBeInTheDocument();
+      expect(
+        await screen.findByText("University Hospital of Wales"),
+      ).toBeInTheDocument();
+      expect(screen.getByText("Cardiff CF14 4XW, UK")).toBeInTheDocument();
+      expect(screen.queryByText(/CF14 4XW, CF14 4XW/)).not.toBeInTheDocument();
     });
 
     it("shows the postcodes of relay legs", async () => {
@@ -2843,7 +2870,7 @@ describe("Record collection and delivery on submit", () => {
       expect(line).toBeVisible();
       expect(line).toHaveAttribute("role", "status");
       expect(screen.getAllByText(/job JB-0042/)).toHaveLength(1);
-      expect(screen.getByText("Collected")).toBeInTheDocument();
+      expect(screen.getAllByText("Collected").length).toBeGreaterThan(0);
       expect(
         screen.queryByRole("region", { name: "Record collection" }),
       ).not.toBeInTheDocument();
@@ -2869,7 +2896,7 @@ describe("Record collection and delivery on submit", () => {
       );
       expect(line).toBeVisible();
       expect(screen.getAllByText(/Sister Jones/)).toHaveLength(1);
-      expect(screen.getByText("Delivered")).toBeInTheDocument();
+      expect(screen.getAllByText("Delivered").length).toBeGreaterThan(0);
       expect(
         screen.queryByRole("region", { name: "Record delivery" }),
       ).not.toBeInTheDocument();
@@ -2902,7 +2929,7 @@ describe("Record collection and delivery on submit", () => {
         screen.queryByRole("region", { name: "Record collection" }),
       ).not.toBeInTheDocument();
       expect(screen.getByRole("alert")).toHaveTextContent(message);
-      expect(screen.getByText("Collected")).toBeInTheDocument();
+      expect(screen.getAllByText("Collected").length).toBeGreaterThan(0);
 
       await settle();
       expect(reads).toHaveLength(1);

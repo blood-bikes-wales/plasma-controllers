@@ -92,6 +92,52 @@ describe("SearchableSelectField", () => {
     expect(screen.getByRole("combobox", { name: "Rider" })).toBeDisabled();
   });
 
+  it("keeps the full list open after Show available bikes when the field was already focused", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+
+    render(
+      <SearchableSelectField
+        id="bike"
+        label="Bike registration"
+        value={null}
+        onChange={onChange}
+        options={[
+          { value: "bk1", label: "CF12 ABC" },
+          { value: "bk2", label: "CF34 XYZ" },
+        ]}
+        openOnEmptyFocus={false}
+        revealAllLabel="Show available bikes"
+      />,
+    );
+
+    const box = screen.getByRole("combobox", { name: "Bike registration" });
+    await user.click(box);
+    expect(screen.queryByRole("option")).not.toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", { name: "Show available bikes" }),
+    );
+    expect(
+      screen.getByRole("option", { name: "CF12 ABC" }),
+    ).toBeInTheDocument();
+
+    // The old blur timer closed the list ~150ms after leaving the input for the
+    // reveal button. Wait past that window and confirm the options stay.
+    await new Promise((resolve) => {
+      window.setTimeout(resolve, 200);
+    });
+    expect(
+      screen.getByRole("option", { name: "CF12 ABC" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("option", { name: "CF34 XYZ" }),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("option", { name: "CF34 XYZ" }));
+    expect(onChange).toHaveBeenCalledWith("bk2");
+  });
+
   describe("keyboard", () => {
     function renderEmpty(onChange = vi.fn()) {
       render(

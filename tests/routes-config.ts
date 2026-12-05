@@ -9,6 +9,7 @@ import DashboardLayout from "~/routes/dashboard-layout";
 import DirectoryPage from "~/routes/directory";
 import JobsPage from "~/routes/jobs";
 import JobsDetailPage from "~/routes/jobs.$jobId";
+import JobsEditPage from "~/routes/jobs.$jobId.edit";
 import JobsNewRoute from "~/routes/jobs-new";
 import JobsNewAssignRoute from "~/routes/jobs-new-assign";
 import LoginPage from "~/routes/login";
@@ -57,18 +58,11 @@ export const appRoutes: RouteObject[] = [
               { path: "job-contents", Component: OperationsJobContentsPage },
             ],
           },
-          {
-            path: "jobs",
-            Component: JobsPage,
-            children: [
-              {
-                path: "new",
-                Component: JobsNewRoute,
-                children: [{ path: "assign", Component: JobsNewAssignRoute }],
-              },
-              { path: ":jobId", Component: JobsDetailPage },
-            ],
-          },
+          { path: "jobs/new/assign", Component: JobsNewAssignRoute },
+          { path: "jobs/new", Component: JobsNewRoute },
+          { path: "jobs/:jobId/edit", Component: JobsEditPage },
+          { path: "jobs/:jobId", Component: JobsDetailPage },
+          { path: "jobs", Component: JobsPage },
         ],
       },
     ],

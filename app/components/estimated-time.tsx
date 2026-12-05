@@ -1,4 +1,5 @@
 import { formatEstimatedTime } from "~/lib/jobs";
+import { cn } from "~/lib/utils";
 
 /**
  * One "Estimated collection: Today, 09:30" line. Renders nothing when there is
@@ -7,9 +8,11 @@ import { formatEstimatedTime } from "~/lib/jobs";
 export function EstimatedTime({
   label,
   estimatedAt,
+  className,
 }: {
   label: string;
   estimatedAt: string | null | undefined;
+  className?: string;
 }) {
   const formatted = formatEstimatedTime(estimatedAt);
   if (!formatted) {
@@ -17,7 +20,7 @@ export function EstimatedTime({
   }
 
   return (
-    <p className="text-sm text-bb-gray-600 dark:text-bb-gray-300">
+    <p className={cn("text-sm text-bb-gray-700", className)}>
       {label}: {formatted}
     </p>
   );

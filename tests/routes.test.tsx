@@ -95,14 +95,16 @@ describe("routes", () => {
   it("renders the jobs page within the app layout at /jobs", async () => {
     renderWithRouter(appRoutes, "/jobs", { authenticated: true });
 
-    await waitFor(() => {
-      expect(screen.getByRole("heading", { name: "Jobs" })).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "New Job" })).toHaveAttribute(
-        "href",
-        "/jobs/new",
-      );
-      expect(screen.getByText("JB-1042")).toBeInTheDocument();
-    });
+    expect(
+      await screen.findByRole("heading", { name: "Jobs" }, { timeout: 5000 }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "New job" })).toHaveAttribute(
+      "href",
+      "/jobs/new",
+    );
+    expect(
+      await screen.findByText("JB-1042", {}, { timeout: 5000 }),
+    ).toBeInTheDocument();
   });
 
   it("renders the shifts page within the app layout at /shifts", async () => {
@@ -140,19 +142,21 @@ describe("routes", () => {
     });
   });
 
-  it("opens the new job drawer at /jobs/new", async () => {
+  it("renders the new job page at /jobs/new without the jobs board", async () => {
     renderWithRouter(appRoutes, "/jobs/new", { authenticated: true });
 
-    await waitFor(() => {
-      expect(
-        screen.getByRole("heading", { name: "New Job", level: 2 }),
-      ).toBeInTheDocument();
-      expect(screen.getByText("JB-1042")).toBeInTheDocument();
-    });
-    expect(screen.getByLabelText("Caller name")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "New job", level: 1 }),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText(/Caller/i)).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Jobs", level: 1 }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("JB-1042")).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
-  it("opens the assign rider drawer at /jobs/new/assign", async () => {
+  it("opens the assign rider drawer at /jobs/new/assign without the jobs board", async () => {
     renderWithRouter(appRoutes, "/jobs/new/assign", { authenticated: true });
 
     await waitFor(() => {
@@ -160,7 +164,10 @@ describe("routes", () => {
         screen.getByRole("heading", { name: "Assign rider", level: 2 }),
       ).toBeInTheDocument();
     });
-    expect(screen.getByText("JB-1043")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Jobs", level: 1 }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("JB-1042")).not.toBeInTheDocument();
   });
 
   it("navigates from login to jobs when signing in", async () => {
