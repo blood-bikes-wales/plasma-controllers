@@ -664,6 +664,27 @@ export default function JobEditPage() {
                 }
               />
             </div>
+            {draft.jobType === "milk" ? (
+              <div className="space-y-2">
+                <Label htmlFor="tag-number-edit" className={LABEL_CLASS}>
+                  Tag number
+                </Label>
+                <Input
+                  id="tag-number-edit"
+                  className={INPUT_CLASS}
+                  value={draft.collectionRecord.tagNumber}
+                  onChange={(event) =>
+                    patchDraft({
+                      collectionRecord: {
+                        ...draft.collectionRecord!,
+                        tagNumber: event.target.value,
+                      },
+                    })
+                  }
+                />
+                <FieldError message={fieldErrors.tagNumber} />
+              </div>
+            ) : null}
             <div className="space-y-2">
               <Label htmlFor="collected-at-edit" className={LABEL_CLASS}>
                 Actual collection time

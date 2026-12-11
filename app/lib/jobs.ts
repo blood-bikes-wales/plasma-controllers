@@ -68,6 +68,8 @@ export type JobCollectionRecord = {
   contentsConfirmed: boolean;
   receiptNumber: string;
   collectedAt: string | null;
+  /** Milk tracker tag; only present on milk jobs once collected. */
+  tagNumber?: string | null;
 };
 
 export type JobDeliveryRecord = {
@@ -107,6 +109,8 @@ export type CollectJobPayload = {
   contentsConfirmed: boolean;
   receiptNumber: string;
   collectedAt?: string;
+  /** Required when collecting a milk job; must be omitted for standard. */
+  tagNumber?: string;
 };
 
 export type DeliverJobPayload = {
@@ -135,6 +139,11 @@ export type DeliveryJob = {
   jobType?: JobType | string;
   /** Litres of milk; only set when `jobType` is "milk". */
   milkLitres?: number | null;
+  /**
+   * Milk tracker tag number; one per request, set at collect. Null/absent until
+   * collected (and always absent/null on standard jobs).
+   */
+  tagNumber?: string | null;
   /**
    * A milk job that is a bereavement. Every role that can view jobs gets it (it
    * only asks riders and drivers to be sensitive); absent on responses from an
@@ -243,6 +252,8 @@ export type UpdateJobPayload = {
       contentsConfirmed: boolean;
       receiptNumber: string;
       collectedAt?: string | null;
+      /** Required when correcting a milk collection record. */
+      tagNumber?: string;
     };
   };
   delivery?: {
@@ -619,10 +630,19 @@ export function formatRecordedAt(iso: string | null | undefined): string {
 
 /** "Collected 14:30 · job JN-2042" (no time when the API sent none). */
 export function collectionRecordText(
-  record: Pick<JobCollectionRecord, "receiptNumber" | "collectedAt">,
+  record: Pick<
+    JobCollectionRecord,
+    "receiptNumber" | "collectedAt" | "tagNumber"
+  >,
 ): string {
   const at = formatRecordedAt(record.collectedAt);
-  return `Collected${at ? ` ${at}` : ""} · job ${record.receiptNumber}`;
+  const base = `Collected${at ? ` ${at}` : ""} · job ${record.receiptNumber}`;
+  const tag = record.tagNumber?.trim();
+  if (!tag) {
+    return base;
+  }
+
+  return `${base} · tag ${tag}`;
 }
 
 /** "Delivered 15:10 to Sister Jones" or "Delivered 15:10, no recipient". */

@@ -48,6 +48,7 @@ import {
   formatScheduledCollection,
   fromDateTimeLocalValue,
   getJobDate,
+  isMilkJob,
   isRelayJob,
   isStaleJobError,
   type JobEdit,
@@ -79,6 +80,7 @@ const collectSchema = z.object({
     message: "Confirm whether the contents match the job",
   }),
   receiptNumber: z.string().trim().min(1, "Enter a job number"),
+  tagNumber: z.string().trim(),
   collectedAt: z.string().trim().min(1, "Enter a collection time"),
 });
 
@@ -270,6 +272,7 @@ function recordedAtToIso(jobDate: string | null, value: string) {
 type CollectValues = {
   contentsConfirmed: string | null;
   receiptNumber: string;
+  tagNumber: string;
   collectedAt: string;
 };
 
@@ -277,14 +280,20 @@ type CollectValues = {
 function validateCollect(
   values: CollectValues,
   jobDate: string | null,
+  milk: boolean,
 ): Validation<CollectJobPayload> {
   const parsed = collectSchema.safeParse({
     contentsConfirmed: values.contentsConfirmed ?? "",
     receiptNumber: values.receiptNumber,
+    tagNumber: values.tagNumber,
     collectedAt: values.collectedAt,
   });
   if (!parsed.success) {
     return { errors: fieldErrors(parsed) };
+  }
+
+  if (milk && parsed.data.tagNumber.length === 0) {
+    return { errors: { tagNumber: "Enter the tag number" } };
   }
 
   const collectedIso = recordedAtToIso(jobDate, parsed.data.collectedAt);
@@ -292,13 +301,16 @@ function validateCollect(
     return { errors: { collectedAt: "Enter a valid collection time" } };
   }
 
-  return {
-    payload: {
-      contentsConfirmed: parsed.data.contentsConfirmed === "yes",
-      receiptNumber: parsed.data.receiptNumber,
-      collectedAt: collectedIso,
-    },
+  const payload: CollectJobPayload = {
+    contentsConfirmed: parsed.data.contentsConfirmed === "yes",
+    receiptNumber: parsed.data.receiptNumber,
+    collectedAt: collectedIso,
   };
+  if (milk) {
+    payload.tagNumber = parsed.data.tagNumber;
+  }
+
+  return { payload };
 }
 
 function withoutError(errors: Record<string, string>, field: string) {
@@ -350,10 +362,15 @@ function RecordFormFooter({
  */
 function CollectJobForm({
   jobDate,
+  isMilk,
+  initialTagNumber,
   isSubmitting,
   onSubmit,
 }: {
   jobDate: string | null;
+  isMilk: boolean;
+  /** Prefill when a prior relay leg already stored the request tag. */
+  initialTagNumber?: string | null;
   isSubmitting: boolean;
   onSubmit: (payload: CollectJobPayload) => Promise<void>;
 }) {
@@ -361,6 +378,7 @@ function CollectJobForm({
   const [values, setValues] = useState<CollectValues>(() => ({
     contentsConfirmed: null,
     receiptNumber: "",
+    tagNumber: initialTagNumber?.trim() ?? "",
     collectedAt: defaultRecordedAt(jobDate),
   }));
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -372,7 +390,7 @@ function CollectJobForm({
   });
   const triggers = useCommitTriggers({
     values,
-    validate: (current) => validateCollect(current, jobDate),
+    validate: (current) => validateCollect(current, jobDate, isMilk),
     committer,
     onValidation: setErrors,
   });
@@ -425,6 +443,23 @@ function CollectJobForm({
           />
           <FieldError message={errors.receiptNumber} />
         </div>
+
+        {isMilk ? (
+          <div className="space-y-2">
+            <Label htmlFor="tag-number">Tag number</Label>
+            <Input
+              id="tag-number"
+              value={values.tagNumber}
+              onChange={(event) =>
+                change(
+                  { ...values, tagNumber: event.target.value },
+                  "tagNumber",
+                )
+              }
+            />
+            <FieldError message={errors.tagNumber} />
+          </div>
+        ) : null}
 
         <RecordedAtField
           id="collected-at"
@@ -952,7 +987,11 @@ export default function JobDetailPage() {
                 ) : null}
                 {job.collectionRecord ? (
                   <p role="status" className="text-base text-bb-gray-600">
-                    {collectionRecordText(job.collectionRecord)}
+                    {collectionRecordText({
+                      ...job.collectionRecord,
+                      tagNumber:
+                        job.collectionRecord.tagNumber ?? job.tagNumber,
+                    })}
                   </p>
                 ) : null}
               </div>
@@ -1099,6 +1138,8 @@ export default function JobDetailPage() {
               <CollectJobForm
                 key={job.id}
                 jobDate={fixedJobDate}
+                isMilk={isMilkJob(job)}
+                initialTagNumber={job.tagNumber}
                 isSubmitting={isSubmitting}
                 onSubmit={(payload) => recordJobAction("collect", payload)}
               />

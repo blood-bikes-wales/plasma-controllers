@@ -1000,6 +1000,7 @@ describe("Record collection fields", () => {
     expect(screen.getByLabelText("Contents confirmed")).toBeInTheDocument();
     expect(screen.getByLabelText("Job number")).toBeInTheDocument();
     expect(screen.getByLabelText("Collection time")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Tag number")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Suitably sealed")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Seal number")).not.toBeInTheDocument();
     expect(screen.queryByText(/seal/i)).not.toBeInTheDocument();
@@ -1031,6 +1032,52 @@ describe("Record collection fields", () => {
     });
     expect(body).not.toHaveProperty("suitablySealed");
     expect(body).not.toHaveProperty("sealNumber");
+    expect(body).not.toHaveProperty("tagNumber");
+  });
+});
+
+describe("Record collection tag number for milk", () => {
+  it("requires a tag number and submits it for milk jobs", async () => {
+    const user = userEvent.setup();
+    const allocated = mockActiveJobs[1];
+    const milkAllocated: DeliveryJob = {
+      ...allocated,
+      jobType: "milk",
+      milkLitres: 2.5,
+      tagNumber: null,
+    };
+    const { fetchStub } = renderJobDetail({
+      jobId: milkAllocated.id,
+      active: [milkAllocated],
+    });
+
+    expect(
+      await screen.findByRole("heading", { name: "Record collection" }),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Tag number")).toBeInTheDocument();
+
+    await user.click(screen.getByLabelText("Contents confirmed"));
+    await user.click(await screen.findByRole("option", { name: "Yes" }));
+    await user.type(screen.getByLabelText("Job number"), "JN-MILK");
+    await user.type(screen.getByLabelText("Tag number"), "TAG-42{Enter}");
+
+    expect(
+      await screen.findByText(/^Collected .+ · job JN-MILK · tag TAG-42$/),
+    ).toBeVisible();
+
+    const collectCall = fetchStub.mock.calls.find(([input]) =>
+      String(input instanceof Request ? input.url : input).includes(
+        "/actions/collect",
+      ),
+    );
+    expect(collectCall).toBeDefined();
+    const [, init] = collectCall ?? [];
+    const body = JSON.parse(String(init?.body));
+    expect(body).toMatchObject({
+      contentsConfirmed: true,
+      receiptNumber: "JN-MILK",
+      tagNumber: "TAG-42",
+    });
   });
 });
 
