@@ -1,27 +1,22 @@
 import { useEffect, useRef, useState } from "react";
 
 import { SearchableSelectField } from "~/components/searchable-select-field";
+import { Button } from "~/components/ui/button";
 import { jobErrorMessage } from "~/lib/jobs";
 import type { ActiveShift } from "~/lib/shifts";
-import { useCommitOnComplete } from "~/lib/use-commit-on-complete";
 
 const ALLOCATE_FIELD_ID = "allocate-shift";
 
 /**
- * Allocates (or, on an Allocated job, re-allocates) the rider as soon as one is
- * chosen: there is no submit button. Choosing is the commit moment, handled by
- * `useCommitOnComplete`, so a double report of one choice posts once.
+ * Allocates (or, on an Allocated job, re-allocates) the rider when the
+ * controller presses Allocate rider. Choosing a rider only updates the field;
+ * the current rider on an Allocated job posts nothing if chosen again.
  *
  * `currentShiftId` is the shift the job has now (null on a New job). It is shown
- * as the field's value when that shift is still on the list, and choosing it
- * again posts nothing. `onSubmit` must reject when the API refuses; the error
- * then shows under the field and the selection goes back to the job's current
- * rider (empty on a New job) so another rider can be picked.
- *
- * The "Allocating…" status line is always rendered (empty when idle, never
- * display:none) so screen readers have a live region to announce into. The
- * error is a `role="alert"` paragraph inserted under the field, which is
- * announced when it appears.
+ * as the field's value when that shift is still on the list. `onSubmit` must
+ * reject when the API refuses; the error then shows under the field and the
+ * selection goes back to the job's current rider (empty on a New job) so
+ * another rider can be picked.
  */
 export function AllocateJobForm({
   shifts,
@@ -43,37 +38,14 @@ export function AllocateJobForm({
       ? currentShiftId
       : null;
   const [shiftId, setShiftId] = useState<string | null>(currentValue);
-  const wasCommitting = useRef(false);
+  const [fieldError, setFieldError] = useState<string | null>(null);
   const focusAfterRender = useRef(false);
-
-  const committer = useCommitOnComplete<string>({
-    commit: onSubmit,
-    errorMessage: (caught) =>
-      jobErrorMessage(caught, "Unable to allocate this job."),
-    // Back to what the job really has: the current rider, or empty on a New job.
-    onFailure: () => setShiftId(currentValue),
-  });
-  const { isCommitting } = committer;
   const isChange = currentShiftId !== null;
 
   // The job's rider changed (an allocation went through): show the new rider.
   useEffect(() => {
     setShiftId(currentValue);
   }, [currentValue]);
-
-  // Choosing swaps the search box for the chosen rider (and back after an
-  // error), which drops focus to the body. Put it back on the field once a
-  // result is in, but never take focus from somewhere the user has moved to.
-  useEffect(() => {
-    if (wasCommitting.current && !isCommitting) {
-      const field = document.getElementById(ALLOCATE_FIELD_ID);
-      const active = document.activeElement;
-      if (active === null || active === document.body || active === field) {
-        field?.focus();
-      }
-    }
-    wasCommitting.current = isCommitting;
-  }, [isCommitting]);
 
   // Choosing "Change" empties the field; focusing it opens the list of riders.
   useEffect(() => {
@@ -84,24 +56,40 @@ export function AllocateJobForm({
   });
 
   function handleChange(next: string | null) {
-    if (isCommitting) {
+    if (isSubmitting) {
       return;
     }
 
-    committer.clearError();
-    if (next === null || next === currentShiftId) {
-      focusAfterRender.current = next === null;
-      setShiftId(next);
+    setFieldError(null);
+    focusAfterRender.current = next === null;
+    setShiftId(next);
+  }
+
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setFieldError(null);
+
+    if (!shiftId) {
+      setFieldError("Select a rider on an active shift");
       return;
     }
 
-    if (committer.submit(next)) {
-      setShiftId(next);
+    // Choosing the current rider again is a no-op.
+    if (shiftId === currentShiftId) {
+      return;
+    }
+
+    try {
+      await onSubmit(shiftId);
+    } catch (caught: unknown) {
+      setFieldError(jobErrorMessage(caught, "Unable to allocate this job."));
+      // Back to what the job really has: the current rider, or empty on a New job.
+      setShiftId(currentValue);
     }
   }
 
   return (
-    <div className="space-y-4">
+    <form className="space-y-4" onSubmit={handleSubmit}>
       {isChange && currentRiderName ? (
         <p className="text-sm text-bb-gray-600 dark:text-bb-gray-300">
           Currently allocated to{" "}
@@ -127,16 +115,13 @@ export function AllocateJobForm({
             ? "Search or select another rider on duty…"
             : "Search or select a rider on duty…"
         }
-        disabled={isCommitting || isSubmitting}
-        error={committer.error ?? undefined}
+        disabled={isSubmitting}
+        error={fieldError ?? undefined}
         emptyMessage="No riders are currently on an active shift."
       />
-      <p
-        role="status"
-        className="min-h-5 text-sm font-medium text-bb-gray-600 dark:text-bb-gray-300"
-      >
-        {isCommitting ? "Allocating…" : null}
-      </p>
-    </div>
+      <Button type="submit" disabled={isSubmitting || shifts.length === 0}>
+        Allocate rider
+      </Button>
+    </form>
   );
 }
