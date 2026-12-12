@@ -167,10 +167,15 @@ function applyLifecycleAction(
   }
 
   if (action === "collect") {
+    const tagNumber =
+      typeof payload.tagNumber === "string" ? payload.tagNumber.trim() : "";
+    const isMilk = current.jobType === "milk";
+
     return {
       ...current,
       status: "Collected",
       allowedActions: ["deliver", "cancel"],
+      ...(isMilk && tagNumber !== "" ? { tagNumber } : {}),
       collectionRecord: {
         contentsConfirmed: Boolean(payload.contentsConfirmed),
         receiptNumber: String(payload.receiptNumber ?? "RCP-1"),
@@ -179,6 +184,7 @@ function applyLifecycleAction(
           typeof payload.collectedAt === "string"
             ? payload.collectedAt
             : new Date().toISOString(),
+        ...(isMilk && tagNumber !== "" ? { tagNumber } : {}),
       },
     };
   }
@@ -325,13 +331,21 @@ function applyJobEdit(
     | Record<string, unknown>
     | undefined;
   if (collectionRecord && current.collectionRecord) {
+    const tagNumber =
+      typeof collectionRecord.tagNumber === "string"
+        ? collectionRecord.tagNumber.trim()
+        : "";
     updated.collectionRecord = {
       contentsConfirmed: Boolean(collectionRecord.contentsConfirmed),
       receiptNumber: String(collectionRecord.receiptNumber),
       collectedAt:
         (collectionRecord.collectedAt as string | null | undefined) ??
         current.collectionRecord.collectedAt,
+      ...(current.jobType === "milk" && tagNumber !== "" ? { tagNumber } : {}),
     };
+    if (current.jobType === "milk" && tagNumber !== "") {
+      updated.tagNumber = tagNumber;
+    }
   }
 
   const deliveryRecord = delivery.deliveryRecord as

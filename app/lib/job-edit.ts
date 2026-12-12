@@ -29,6 +29,7 @@ export type JobEditDraft = {
     contentsConfirmed: boolean;
     receiptNumber: string;
     collectedAt: string;
+    tagNumber: string;
   } | null;
   deliveryRecord: {
     noRecipient: boolean;
@@ -96,15 +97,16 @@ export function draftFromJob(job: DeliveryJob): JobEditDraft {
       notes: job.delivery.notes ?? null,
     },
     estimatedDeliveryAt: toDateTimeLocalValue(job.estimatedDeliveryAt),
-    collectionRecord: draftCollectionRecord(job.collectionRecord),
+    collectionRecord: draftCollectionRecord(job),
     deliveryRecord: draftDeliveryRecord(job.deliveryRecord),
     correctionReason: "",
   };
 }
 
 function draftCollectionRecord(
-  record: JobCollectionRecord | null | undefined,
+  job: DeliveryJob,
 ): JobEditDraft["collectionRecord"] {
+  const record = job.collectionRecord;
   if (!record) {
     return null;
   }
@@ -113,6 +115,7 @@ function draftCollectionRecord(
     contentsConfirmed: record.contentsConfirmed,
     receiptNumber: record.receiptNumber,
     collectedAt: toDateTimeLocalValue(record.collectedAt),
+    tagNumber: (record.tagNumber ?? job.tagNumber ?? "").trim(),
   };
 }
 
@@ -239,7 +242,7 @@ export function draftIsDirty(job: DeliveryJob, draft: JobEditDraft): boolean {
     return true;
   }
 
-  if (recordedCollectionDirty(job.collectionRecord, draft.collectionRecord)) {
+  if (recordedCollectionDirty(job, draft.collectionRecord)) {
     return true;
   }
 
@@ -251,17 +254,20 @@ export function draftIsDirty(job: DeliveryJob, draft: JobEditDraft): boolean {
 }
 
 function recordedCollectionDirty(
-  job: JobCollectionRecord | null | undefined,
+  job: DeliveryJob,
   draft: JobEditDraft["collectionRecord"],
 ): boolean {
-  if (!job || !draft) {
+  const record = job.collectionRecord;
+  if (!record || !draft) {
     return false;
   }
 
+  const previousTag = (record.tagNumber ?? job.tagNumber ?? "").trim();
   return (
-    job.contentsConfirmed !== draft.contentsConfirmed ||
-    job.receiptNumber !== draft.receiptNumber ||
-    !sameIsoLocal(job.collectedAt, draft.collectedAt)
+    record.contentsConfirmed !== draft.contentsConfirmed ||
+    record.receiptNumber !== draft.receiptNumber ||
+    !sameIsoLocal(record.collectedAt, draft.collectedAt) ||
+    previousTag !== draft.tagNumber.trim()
   );
 }
 
@@ -290,7 +296,7 @@ export function draftNeedsCorrectionReason(
   draft: JobEditDraft,
 ): boolean {
   return (
-    recordedCollectionDirty(job.collectionRecord, draft.collectionRecord) ||
+    recordedCollectionDirty(job, draft.collectionRecord) ||
     recordedDeliveryDirty(job.deliveryRecord, draft.deliveryRecord)
   );
 }
@@ -316,6 +322,12 @@ export function buildUpdatePayload(
     }
     if (draft.mother.name.trim() === "" || draft.mother.phone.trim() === "") {
       errors.mother = "Enter the mother's name and telephone.";
+    }
+    if (
+      draft.collectionRecord &&
+      draft.collectionRecord.tagNumber.trim() === ""
+    ) {
+      errors.tagNumber = "Enter the tag number";
     }
   }
 
@@ -446,9 +458,11 @@ export function buildUpdatePayload(
   if (
     job.collectionRecord &&
     draft.collectionRecord &&
-    recordedCollectionDirty(job.collectionRecord, draft.collectionRecord)
+    recordedCollectionDirty(job, draft.collectionRecord)
   ) {
-    collection.collectionRecord = {
+    const collectionRecord: NonNullable<
+      NonNullable<UpdateJobPayload["collection"]>["collectionRecord"]
+    > = {
       contentsConfirmed: draft.collectionRecord.contentsConfirmed,
       receiptNumber: draft.collectionRecord.receiptNumber.trim(),
       collectedAt:
@@ -457,6 +471,10 @@ export function buildUpdatePayload(
           : (fromDateTimeLocalValue(draft.collectionRecord.collectedAt) ??
             job.collectionRecord.collectedAt),
     };
+    if (draft.jobType === "milk") {
+      collectionRecord.tagNumber = draft.collectionRecord.tagNumber.trim();
+    }
+    collection.collectionRecord = collectionRecord;
   }
 
   if (Object.keys(collection).length > 0) {

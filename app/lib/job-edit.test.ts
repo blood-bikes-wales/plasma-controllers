@@ -114,6 +114,43 @@ describe("job edit helpers", () => {
     );
   });
 
+  it("includes milk tag number when correcting a milk collection record", () => {
+    const collected: DeliveryJob = {
+      ...baseJob,
+      jobType: "milk",
+      milkLitres: 2.5,
+      tagNumber: "TAG-OLD",
+      mother: {
+        name: "Megan Evans",
+        phone: "07700 900101",
+        secondaryPhone: null,
+      },
+      status: "Collected",
+      collectionRecord: {
+        contentsConfirmed: true,
+        receiptNumber: "RCP-1",
+        collectedAt: "2026-08-29T11:00:00.000Z",
+        tagNumber: "TAG-OLD",
+      },
+      allowedActions: ["deliver", "cancel"],
+    };
+    const draft = draftFromJob(collected);
+    expect(draft.collectionRecord?.tagNumber).toBe("TAG-OLD");
+
+    draft.collectionRecord = {
+      ...draft.collectionRecord!,
+      tagNumber: "TAG-NEW",
+    };
+    draft.correctionReason = "Wrong tag on the sheet";
+
+    const result = buildUpdatePayload(collected, draft);
+    expect(result.errors).toEqual({});
+    expect(result.payload?.collection?.collectionRecord).toMatchObject({
+      receiptNumber: "RCP-1",
+      tagNumber: "TAG-NEW",
+    });
+  });
+
   it("splits a Places address for display only", () => {
     expect(placeTitle("Singleton Hospital, Sketty Lane")).toBe(
       "Singleton Hospital",

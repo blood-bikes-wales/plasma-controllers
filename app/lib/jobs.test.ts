@@ -333,6 +333,16 @@ describe("collectionRecordText", () => {
       collectionRecordText({ receiptNumber: "JB-0042", collectedAt: null }),
     ).toBe("Collected · job JB-0042");
   });
+
+  it("includes the milk tracker tag when present", () => {
+    expect(
+      collectionRecordText({
+        receiptNumber: "JB-0042",
+        collectedAt: null,
+        tagNumber: "TAG-7788",
+      }),
+    ).toBe("Collected · job JB-0042 · tag TAG-7788");
+  });
 });
 
 describe("deliveryRecordText", () => {

@@ -55,6 +55,7 @@ function fieldLabel(field: string): string {
     estimatedDeliveryAt: "Estimated delivery",
     "collectionRecord.contentsConfirmed": "Contents confirmed",
     "collectionRecord.receiptNumber": "Job receipt number",
+    "collectionRecord.tagNumber": "Tag number",
     "collectionRecord.collectedAt": "Actual collection time",
     "deliveryRecord.recipient": "Recipient",
     "deliveryRecord.noRecipient": "No recipient",
