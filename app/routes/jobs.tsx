@@ -32,7 +32,6 @@ import {
   jobCardRelevantTime,
   jobCardRiderSummary,
   jobErrorMessage,
-  orderActiveJobsForBoard,
 } from "~/lib/jobs";
 import { addressWithPostcode } from "~/lib/postcode";
 import type { JobListLayout, JobListSort } from "~/lib/user-settings";
@@ -582,11 +581,7 @@ export default function JobsPage() {
     ? displayJobReference(createdNotice)
     : null;
 
-  // Jobs for a later day come after today's, soonest first (not on Completed).
-  const sourceJobs =
-    listScope === "completed"
-      ? completedJobs
-      : orderActiveJobsForBoard(activeJobs);
+  const sourceJobs = listScope === "completed" ? completedJobs : activeJobs;
   const visibleJobs = sourceJobs.filter(
     (job) =>
       matchesStatusFilter(job, statusFilter) && matchesSearch(searchQuery, job),

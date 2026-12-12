@@ -295,7 +295,7 @@ describe("JobsPage", () => {
           { ...mockAuthUser, roles: [Role.Controller] },
           {
             active: [
-              // The API sends the most recently updated first.
+              // Payload order matches the API Sort by order (kept as-is).
               make("JB-3001", { scheduledCollectionAt: at(7, 10) }),
               { ...first, scheduledCollectionAt: at(0, 23, 30) },
               make("JB-3002", { scheduledCollectionAt: at(2, 9, 15) }),
@@ -357,44 +357,20 @@ describe("JobsPage", () => {
       expect(jobCard(/JB-3003/)).toBeInTheDocument();
     });
 
-    it("sorts them after today's jobs, soonest first, and keeps the API order for the rest", async () => {
+    it("keeps the API order, including later-day jobs earlier in the list", async () => {
       renderWithFutureJobs();
       await waitForJobsLoaded();
 
       expect(listedReferences()).toEqual([
+        "JB-3001", // next week (API first)
         "JB-1042", // scheduled later today
+        "JB-3002", // in two days
         "JB-1038", // unscheduled
         "JB-3003", // scheduled for early today
-        "JB-3002", // in two days
-        "JB-3001", // next week
       ]);
     });
 
-    it.each([
-      ["a minute before midnight", new Date(2026, 10, 20, 23, 59, 30)],
-      ["a minute after midnight", new Date(2026, 10, 20, 0, 0, 30)],
-    ])("does not push a job scheduled for today into the future group %s", async (_label, now) => {
-      vi.setSystemTime(now);
-      renderJobsPage("/jobs", {
-        fetchImpl: stubJobsFetch(
-          { ...mockAuthUser, roles: [Role.Controller] },
-          {
-            active: [
-              make("JB-3001", { scheduledCollectionAt: at(0, 23, 59) }),
-              make("JB-3002", { scheduledCollectionAt: at(0, 0, 1) }),
-              make("JB-3003", { scheduledCollectionAt: null }),
-            ],
-          },
-        ),
-      });
-      await waitFor(() => {
-        expect(screen.getByText("JB-3001")).toBeInTheDocument();
-      });
-
-      expect(listedReferences()).toEqual(["JB-3001", "JB-3002", "JB-3003"]);
-    });
-
-    it("finds a future job by search, and keeps the order", async () => {
+    it("finds a future job by search, and keeps the API order", async () => {
       const user = userEvent.setup();
       renderWithFutureJobs();
       await waitForJobsLoaded();
@@ -406,7 +382,7 @@ describe("JobsPage", () => {
         "JB-300",
       );
 
-      expect(listedReferences()).toEqual(["JB-3003", "JB-3002", "JB-3001"]);
+      expect(listedReferences()).toEqual(["JB-3001", "JB-3002", "JB-3003"]);
 
       await user.clear(screen.getByRole("searchbox"));
       await user.type(screen.getByRole("searchbox"), "JB-3001");
