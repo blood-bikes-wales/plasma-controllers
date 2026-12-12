@@ -25,8 +25,11 @@ import {
   combineDayAndTime,
   createDeliveryJob,
   type DeliveryJob,
+  formatMilkQuantity,
   jobErrorMessage,
-  MAX_MILK_LITRES,
+  MAX_MILK_MILLILITRES,
+  type MilkUnit,
+  milkAmountToMillilitres,
   type PlaceLocation,
 } from "~/lib/jobs";
 import type { PlacesLookup } from "~/lib/places";
@@ -88,7 +91,8 @@ const JOB_TYPE_OPTIONS = [
  * to `MilkSection`, not threaded through the whole form.
  */
 const milkFieldsSchema = z.object({
-  milkLitres: z.string(),
+  milkAmount: z.string(),
+  milkUnit: z.enum(["L", "ml"]),
   isBereavement: z.boolean(),
   motherName: z.string(),
   motherPhone: z.string(),
@@ -103,32 +107,45 @@ const MILK_FIELD_KEYS = Object.keys(milkFieldsSchema.shape) as MilkFieldKey[];
 const MOTHER_NAME_REQUIRED = "Enter the mother's name";
 const MOTHER_PHONE_REQUIRED = "Enter the mother's phone number";
 
-const MILK_LITRES_REQUIRED = "Enter how many litres of milk";
-const MILK_LITRES_INVALID = "Litres must be a number greater than 0";
-const MILK_LITRES_TOO_MANY = `Litres must be ${MAX_MILK_LITRES} or fewer`;
-const MILK_LITRES_DECIMALS = "Litres can have at most 2 decimal places";
+const MILK_AMOUNT_REQUIRED = "Enter how much milk";
+const MILK_AMOUNT_INVALID = "Enter a quantity greater than 0";
+const MILK_AMOUNT_TOO_MANY = `Quantity must be ${MAX_MILK_MILLILITRES} ml (100 L) or fewer`;
+const MILK_ML_INTEGER = "Millilitres must be a whole number";
+const MILK_L_DECIMALS = "Litres can have at most 3 decimal places";
 
-/** Parses the Litres input; returns the number or the message to show. */
-function parseMilkLitres(raw: string): { litres: number } | { error: string } {
+/** Parses the amount + unit into integer millilitres, or the message to show. */
+function parseMilkQuantity(
+  raw: string,
+  unit: MilkUnit,
+): { millilitres: number } | { error: string } {
   const trimmed = raw.trim();
   if (trimmed === "") {
-    return { error: MILK_LITRES_REQUIRED };
+    return { error: MILK_AMOUNT_REQUIRED };
   }
 
-  const litres = Number(trimmed);
-  if (!Number.isFinite(litres) || litres <= 0) {
-    return { error: MILK_LITRES_INVALID };
+  const value = Number(trimmed);
+  if (!Number.isFinite(value) || value <= 0) {
+    return { error: MILK_AMOUNT_INVALID };
   }
 
-  if (litres > MAX_MILK_LITRES) {
-    return { error: MILK_LITRES_TOO_MANY };
+  if (unit === "ml") {
+    if (!Number.isInteger(value)) {
+      return { error: MILK_ML_INTEGER };
+    }
+  } else if (Math.round(value * 1000) / 1000 !== value) {
+    return { error: MILK_L_DECIMALS };
   }
 
-  if (Math.round(litres * 100) / 100 !== litres) {
-    return { error: MILK_LITRES_DECIMALS };
+  const millilitres = milkAmountToMillilitres(trimmed, unit);
+  if (millilitres === null || millilitres <= 0) {
+    return { error: MILK_AMOUNT_INVALID };
   }
 
-  return { litres };
+  if (millilitres > MAX_MILK_MILLILITRES) {
+    return { error: MILK_AMOUNT_TOO_MANY };
+  }
+
+  return { millilitres };
 }
 
 const newJobBaseSchema = z.object({
@@ -167,11 +184,11 @@ function validateTypeFields(
     return;
   }
 
-  const parsed = parseMilkLitres(form.milkLitres);
+  const parsed = parseMilkQuantity(form.milkAmount, form.milkUnit);
   if ("error" in parsed) {
     ctx.addIssue({
       code: "custom",
-      path: ["milkLitres"],
+      path: ["milkAmount"],
       message: parsed.error,
     });
   }
@@ -217,7 +234,8 @@ type NewJobFormState = z.input<typeof newJobFormSchema>;
 
 const EMPTY_FORM: NewJobFormState = {
   jobType: "standard",
-  milkLitres: "",
+  milkAmount: "",
+  milkUnit: "L",
   isBereavement: false,
   motherName: "",
   motherPhone: "",
@@ -422,41 +440,72 @@ function ExpandableToggle({
 }
 
 function MilkSection({
-  litres,
-  onLitresChange,
+  amount,
+  unit,
+  onAmountChange,
+  onUnitChange,
   isBereavement,
   onBereavementChange,
   error,
   bereavementError,
 }: {
-  litres: string;
-  onLitresChange: (value: string) => void;
+  amount: string;
+  unit: MilkUnit;
+  onAmountChange: (value: string) => void;
+  onUnitChange: (unit: MilkUnit) => void;
   isBereavement: boolean;
   onBereavementChange: (value: boolean) => void;
   error?: string;
   bereavementError?: string;
 }) {
+  const unitGroupId = useId();
+
   return (
     <div className="space-y-5">
       <div className="space-y-2">
         <Label
-          htmlFor="milk-litres"
+          htmlFor="milk-amount"
           className="text-bb-gray-700 dark:text-bb-gray-300"
         >
-          Amount of milk (litres)
+          Amount of milk
         </Label>
-        <Input
-          id="milk-litres"
-          type="number"
-          inputMode="decimal"
-          step="0.1"
-          min="0"
-          value={litres}
-          onChange={(event) => onLitresChange(event.target.value)}
-          aria-invalid={!!error}
-          className="h-11 text-base dark:bg-input/30"
-          placeholder="e.g. 2.5"
-        />
+        <div className="flex flex-wrap items-center gap-3">
+          <Input
+            id="milk-amount"
+            type="number"
+            inputMode={unit === "ml" ? "numeric" : "decimal"}
+            step={unit === "ml" ? "1" : "0.001"}
+            min="0"
+            value={amount}
+            onChange={(event) => onAmountChange(event.target.value)}
+            aria-invalid={!!error}
+            className="h-11 min-w-0 flex-1 text-base dark:bg-input/30"
+            placeholder={unit === "ml" ? "e.g. 175" : "e.g. 2.5"}
+          />
+          <fieldset
+            aria-labelledby={unitGroupId}
+            className="m-0 flex shrink-0 overflow-hidden rounded-lg border border-bb-gray-300 p-0 dark:border-bb-gray-600"
+          >
+            <legend id={unitGroupId} className="sr-only">
+              Unit
+            </legend>
+            {(["L", "ml"] as const).map((option) => (
+              <button
+                key={option}
+                type="button"
+                aria-pressed={unit === option}
+                onClick={() => onUnitChange(option)}
+                className={
+                  unit === option
+                    ? "min-h-11 bg-bb-navy px-3 text-sm font-semibold text-white dark:bg-bb-navy-light"
+                    : "min-h-11 bg-bb-white px-3 text-sm font-semibold text-bb-gray-700 hover:bg-bb-gray-50 dark:bg-card dark:text-bb-gray-200 dark:hover:bg-muted/50"
+                }
+              >
+                {option}
+              </button>
+            ))}
+          </fieldset>
+        </div>
         <FieldError message={error} />
       </div>
       <div className="space-y-2">
@@ -593,7 +642,9 @@ function payloadFromForm(
   const estimatedDeliveryAt = combineDayAndTime(today, form.estimatedDelivery);
 
   const milk =
-    form.jobType === "milk" ? parseMilkLitres(form.milkLitres) : null;
+    form.jobType === "milk"
+      ? parseMilkQuantity(form.milkAmount, form.milkUnit)
+      : null;
   const secondaryPhone = form.motherSecondaryPhone.trim();
   const mother =
     form.jobType === "milk"
@@ -606,7 +657,9 @@ function payloadFromForm(
 
   return {
     jobType: form.jobType,
-    ...(milk && "litres" in milk ? { milkLitres: milk.litres } : {}),
+    ...(milk && "millilitres" in milk
+      ? { milkMillilitres: milk.millilitres }
+      : {}),
     ...(mother ? { mother } : {}),
     // Sent on milk jobs only: the API rejects it on any other type.
     ...(form.jobType === "milk" ? { isBereavement: form.isBereavement } : {}),
@@ -651,7 +704,7 @@ const FIELD_ORDER = [
   "senderOrganisation",
   "jobType",
   "contents",
-  "milkLitres",
+  "milkAmount",
   "isBereavement",
   "collection",
   "motherName",
@@ -671,7 +724,7 @@ const FIELD_TARGET_IDS: Record<string, string> = {
   senderOrganisation: "organisation",
   jobType: "job-type-standard",
   contents: "contents",
-  milkLitres: "milk-litres",
+  milkAmount: "milk-amount",
   isBereavement: "milk-bereavement",
   collection: "collection-location",
   motherName: "mother-name",
@@ -813,7 +866,12 @@ function JobSummary({
   const areaLabels = form.serviceAreas.map((code) =>
     serviceAreaLabel(code, serviceAreas),
   );
-  const showMilkQty = form.jobType === "milk" && form.milkLitres.trim() !== "";
+  const showMilkQty = form.jobType === "milk" && form.milkAmount.trim() !== "";
+  const milkSummary = showMilkQty
+    ? formatMilkQuantity(
+        milkAmountToMillilitres(form.milkAmount, form.milkUnit),
+      )
+    : "";
   const showBereavement = form.jobType === "milk" && form.isBereavement;
   const deliveryEstimate =
     form.estimatedDelivery.trim() !== ""
@@ -864,13 +922,13 @@ function JobSummary({
               {form.contents.trim() !== "" ? form.contents : "Not chosen"}
             </dd>
           </div>
-          {showMilkQty ? (
+          {showMilkQty && milkSummary ? (
             <div>
               <dt className="text-bb-gray-600 dark:text-bb-gray-300">
                 Milk quantity
               </dt>
               <dd className="font-semibold text-bb-gray-900 dark:text-bb-gray-100">
-                {form.milkLitres.trim()} litres
+                {milkSummary}
               </dd>
             </div>
           ) : null}
@@ -1471,13 +1529,15 @@ export function NewJobForm({
               ) : null}
               {isMilk ? (
                 <MilkSection
-                  litres={form.milkLitres}
-                  onLitresChange={(value) => updateField("milkLitres", value)}
+                  amount={form.milkAmount}
+                  unit={form.milkUnit}
+                  onAmountChange={(value) => updateField("milkAmount", value)}
+                  onUnitChange={(unit) => updateField("milkUnit", unit)}
                   isBereavement={form.isBereavement}
                   onBereavementChange={(value) =>
                     updateField("isBereavement", value)
                   }
-                  error={errors.milkLitres}
+                  error={errors.milkAmount}
                   bereavementError={errors.isBereavement}
                 />
               ) : null}

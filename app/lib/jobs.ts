@@ -46,10 +46,12 @@ export type JobType = "standard" | "milk";
 export const JOB_TYPES: readonly JobType[] = ["standard", "milk"];
 
 /**
- * Upper limit for litres on one milk job. Mirrors `App\Enums\JobType::MAX_MILK_LITRES`
- * in plasma-api; to confirm with controllers. Keep the two in step.
+ * Upper limit for millilitres on one milk job (100 L). Mirrors
+ * `App\Enums\JobType::MAX_MILK_MILLILITRES` in plasma-api. Keep the two in step.
  */
-export const MAX_MILK_LITRES = 100;
+export const MAX_MILK_MILLILITRES = 100_000;
+
+export type MilkUnit = "L" | "ml";
 
 export type JobListScope = "active" | "completed";
 
@@ -86,8 +88,8 @@ export type JobCancellation = {
 
 export type CreateJobPayload = {
   jobType: JobType;
-  /** Required when `jobType` is "milk", and must be left out otherwise. */
-  milkLitres?: number;
+  /** Required when `jobType` is "milk", and must be left out otherwise. Integer ml. */
+  milkMillilitres?: number;
   /** Required when `jobType` is "milk", and must be left out otherwise. */
   mother?: JobMother;
   /** Only valid when `jobType` is "milk": the API rejects true on any other type. */
@@ -137,8 +139,8 @@ export type DeliveryJob = {
   status: JobStatus | string;
   /** Absent on responses from an API that predates job types: treat as standard. */
   jobType?: JobType | string;
-  /** Litres of milk; only set when `jobType` is "milk". */
-  milkLitres?: number | null;
+  /** Millilitres of milk; only set when `jobType` is "milk". */
+  milkMillilitres?: number | null;
   /**
    * Milk tracker tag number; one per request, set at collect. Null/absent until
    * collected (and always absent/null on standard jobs).
@@ -232,7 +234,7 @@ export type UpdateJobPayload = {
   correctionReason?: string | null;
   jobDetails?: {
     jobType?: JobType;
-    milkLitres?: number | null;
+    milkMillilitres?: number | null;
     isBereavement?: boolean;
     sender?: JobSender;
     mother?: JobMother | null;
@@ -421,17 +423,73 @@ export function isMilkJob(job: Pick<DeliveryJob, "jobType">): boolean {
   return job.jobType === "milk";
 }
 
-/** "2.5 L", "2 L", "0.25 L". Empty when there is no usable quantity. */
-export function formatMilkLitres(litres: number | null | undefined): string {
-  if (litres === null || litres === undefined || !Number.isFinite(litres)) {
+/**
+ * Display rule: below 1 L show millilitres ("175 ml"); otherwise litres without
+ * noisy zeros ("2.5 L", "2 L"). Empty when there is no usable quantity.
+ */
+export function formatMilkQuantity(
+  millilitres: number | null | undefined,
+): string {
+  if (
+    millilitres === null ||
+    millilitres === undefined ||
+    !Number.isFinite(millilitres)
+  ) {
     return "";
   }
 
+  const ml = Math.round(millilitres);
+  if (ml < 1000) {
+    return `${ml} ml`;
+  }
+
+  const litres = ml / 1000;
   const formatted = new Intl.NumberFormat("en-GB", {
-    maximumFractionDigits: 2,
+    maximumFractionDigits: 3,
     useGrouping: false,
   }).format(litres);
   return `${formatted} L`;
+}
+
+/** Convert a typed amount in L or ml into integer millilitres, or null if empty. */
+export function milkAmountToMillilitres(
+  amount: string,
+  unit: MilkUnit,
+): number | null {
+  const trimmed = amount.trim();
+  if (trimmed === "") {
+    return null;
+  }
+  const value = Number(trimmed);
+  if (!Number.isFinite(value)) {
+    return null;
+  }
+  if (unit === "ml") {
+    return Math.round(value);
+  }
+  return Math.round(value * 1000);
+}
+
+/** Hydrate an amount field from stored millilitres for the chosen unit. */
+export function millilitresToMilkAmount(
+  millilitres: number | null | undefined,
+  unit: MilkUnit,
+): string {
+  if (
+    millilitres === null ||
+    millilitres === undefined ||
+    !Number.isFinite(millilitres)
+  ) {
+    return "";
+  }
+  if (unit === "ml") {
+    return String(Math.round(millilitres));
+  }
+  const litres = millilitres / 1000;
+  return new Intl.NumberFormat("en-GB", {
+    maximumFractionDigits: 3,
+    useGrouping: false,
+  }).format(litres);
 }
 
 export function formatJobCreatedAt(createdAt: string | null): string {

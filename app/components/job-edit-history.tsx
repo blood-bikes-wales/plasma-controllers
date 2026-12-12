@@ -44,7 +44,7 @@ function fieldLabel(field: string): string {
     contents: "Contents",
     serviceAreas: "Service areas",
     jobType: "Job type",
-    milkLitres: "Milk litres",
+    milkMillilitres: "Milk quantity",
     isBereavement: "Bereavement",
     scheduledCollectionAt: "Arranged collection",
     "collection.location": "Collection location",
