@@ -32,7 +32,7 @@ Plasma Controller is a single-page app for **Blood Bikes Wales** volunteer contr
 | Job detail | `app/routes/jobs.$jobId.tsx` |
 | Shifts | `app/routes/shifts.tsx` |
 | Directory | `app/routes/directory.tsx` |
-| Dev server | `npm run dev` (typically `http://localhost:5173`) |
+| Dev server | `npm run dev` (`http://localhost:5174`) |
 | Production serve | `npm run build` then `npm run start` |
 
 ## How to run

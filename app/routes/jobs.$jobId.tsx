@@ -5,7 +5,7 @@ import {
   Package,
   Phone,
 } from "lucide-react";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
 import { z } from "zod";
 import { AllocateJobForm } from "~/components/allocate-job-form";
@@ -68,10 +68,12 @@ import {
   serviceAreaLabel,
 } from "~/lib/service-areas";
 import { type ActiveShift, fetchActiveShifts } from "~/lib/shifts";
-import { useCommitOnComplete } from "~/lib/use-commit-on-complete";
-import { useCommitTriggers, type Validation } from "~/lib/use-commit-triggers";
 import { cn } from "~/lib/utils";
 import { fieldErrors } from "~/lib/validation";
+
+type Validation<TPayload> =
+  | { payload: TPayload }
+  | { errors: Record<string, string> };
 
 import type { Route } from "./+types/jobs.$jobId";
 
@@ -319,46 +321,9 @@ function withoutError(errors: Record<string, string>, field: string) {
 }
 
 /**
- * What a record form says under its fields: when it saves (there is no
- * button), the always-rendered live region for "Saving…" (empty when idle,
- * never display:none, so screen readers have something to announce into) and
- * the failure, as a `role="alert"` paragraph that is announced when it appears.
- */
-function RecordFormFooter({
-  hintId,
-  isCommitting,
-  error,
-}: {
-  hintId: string;
-  isCommitting: boolean;
-  error: string | null;
-}) {
-  return (
-    <div className="space-y-2">
-      <p id={hintId} className="text-sm text-bb-gray-500 dark:text-bb-gray-400">
-        Records when you press Enter or leave the form once everything is filled
-        in. This cannot be undone.
-      </p>
-      <p
-        role="status"
-        className="min-h-5 text-sm font-medium text-bb-gray-600 dark:text-bb-gray-300"
-      >
-        {isCommitting ? "Saving…" : null}
-      </p>
-      {error ? (
-        <p role="alert" className="text-sm font-medium text-bb-error">
-          {error}
-        </p>
-      ) : null}
-    </div>
-  );
-}
-
-/**
- * Records the collection with no button: see `useCommitTriggers` for exactly
- * when. `onSubmit` must reject when the API refuses; the error then shows
- * under the form, the values stay, and the next Enter (or leave after an edit)
- * tries again. The fieldset disables every field while the request runs.
+ * Records the collection when the controller presses Record collection (or
+ * Enter, which activates that button). `onSubmit` must reject when the API
+ * refuses; the error then shows under the form and the values stay.
  */
 function CollectJobForm({
   jobDate,
@@ -374,7 +339,6 @@ function CollectJobForm({
   isSubmitting: boolean;
   onSubmit: (payload: CollectJobPayload) => Promise<void>;
 }) {
-  const hintId = useId();
   const [values, setValues] = useState<CollectValues>(() => ({
     contentsConfirmed: null,
     receiptNumber: "",
@@ -382,102 +346,99 @@ function CollectJobForm({
     collectedAt: defaultRecordedAt(jobDate),
   }));
   const [errors, setErrors] = useState<Record<string, string>>({});
-
-  const committer = useCommitOnComplete<CollectJobPayload>({
-    commit: onSubmit,
-    errorMessage: (caught) =>
-      jobErrorMessage(caught, "Unable to record this collection."),
-  });
-  const triggers = useCommitTriggers({
-    values,
-    validate: (current) => validateCollect(current, jobDate, isMilk),
-    committer,
-    onValidation: setErrors,
-  });
+  const [formError, setFormError] = useState<string | null>(null);
 
   function change(next: CollectValues, field: keyof CollectValues) {
     setErrors((current) => withoutError(current, field));
+    setFormError(null);
     setValues(next);
   }
 
-  return (
-    <form
-      noValidate
-      className="space-y-4"
-      aria-describedby={hintId}
-      onSubmit={(event) => event.preventDefault()}
-      {...triggers.formProps}
-    >
-      <fieldset
-        disabled={committer.isCommitting || isSubmitting}
-        className="m-0 min-w-0 space-y-4 border-0 p-0"
-      >
-        <SearchableSelectField
-          id="contents-confirmed"
-          label="Contents confirmed"
-          value={values.contentsConfirmed}
-          onChange={(next) => {
-            const nextValues = { ...values, contentsConfirmed: next };
-            change(nextValues, "contentsConfirmed");
-            triggers.commitAfterGesture(nextValues);
-          }}
-          options={[
-            { value: "yes", label: "Yes" },
-            { value: "no", label: "No" },
-          ]}
-          placeholder="Select yes or no…"
-          error={errors.contentsConfirmed}
-        />
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setFormError(null);
 
+    const result = validateCollect(values, jobDate, isMilk);
+    if ("errors" in result) {
+      setErrors(result.errors);
+      return;
+    }
+
+    setErrors({});
+    try {
+      await onSubmit(result.payload);
+    } catch (caught: unknown) {
+      setFormError(
+        jobErrorMessage(caught, "Unable to record this collection."),
+      );
+    }
+  }
+
+  return (
+    <form noValidate className="space-y-4" onSubmit={handleSubmit}>
+      <SearchableSelectField
+        id="contents-confirmed"
+        label="Contents confirmed"
+        value={values.contentsConfirmed}
+        onChange={(next) =>
+          change({ ...values, contentsConfirmed: next }, "contentsConfirmed")
+        }
+        options={[
+          { value: "yes", label: "Yes" },
+          { value: "no", label: "No" },
+        ]}
+        placeholder="Select yes or no…"
+        error={errors.contentsConfirmed}
+      />
+
+      <div className="space-y-2">
+        <Label htmlFor="job-number">Job number</Label>
+        <Input
+          id="job-number"
+          value={values.receiptNumber}
+          onChange={(event) =>
+            change(
+              { ...values, receiptNumber: event.target.value },
+              "receiptNumber",
+            )
+          }
+        />
+        <FieldError message={errors.receiptNumber} />
+      </div>
+
+      {isMilk ? (
         <div className="space-y-2">
-          <Label htmlFor="job-number">Job number</Label>
+          <Label htmlFor="tag-number">Tag number</Label>
           <Input
-            id="job-number"
-            value={values.receiptNumber}
+            id="tag-number"
+            value={values.tagNumber}
             onChange={(event) =>
-              change(
-                { ...values, receiptNumber: event.target.value },
-                "receiptNumber",
-              )
+              change({ ...values, tagNumber: event.target.value }, "tagNumber")
             }
           />
-          <FieldError message={errors.receiptNumber} />
+          <FieldError message={errors.tagNumber} />
         </div>
+      ) : null}
 
-        {isMilk ? (
-          <div className="space-y-2">
-            <Label htmlFor="tag-number">Tag number</Label>
-            <Input
-              id="tag-number"
-              value={values.tagNumber}
-              onChange={(event) =>
-                change(
-                  { ...values, tagNumber: event.target.value },
-                  "tagNumber",
-                )
-              }
-            />
-            <FieldError message={errors.tagNumber} />
-          </div>
-        ) : null}
-
-        <RecordedAtField
-          id="collected-at"
-          label="Collection time"
-          jobDate={jobDate}
-          value={values.collectedAt}
-          onChange={(next) =>
-            change({ ...values, collectedAt: next }, "collectedAt")
-          }
-          error={errors.collectedAt}
-        />
-      </fieldset>
-
-      <RecordFormFooter
-        hintId={hintId}
-        isCommitting={committer.isCommitting}
-        error={committer.error}
+      <RecordedAtField
+        id="collected-at"
+        label="Collection time"
+        jobDate={jobDate}
+        value={values.collectedAt}
+        onChange={(next) =>
+          change({ ...values, collectedAt: next }, "collectedAt")
+        }
+        error={errors.collectedAt}
       />
+
+      <Button type="submit" disabled={isSubmitting}>
+        Record collection
+      </Button>
+      {formError ? (
+        <p role="alert" className="text-sm font-medium text-bb-error">
+          {formError}
+        </p>
+      ) : null}
     </form>
   );
 }
@@ -514,7 +475,7 @@ function validateDeliver(
   };
 }
 
-/** Records the delivery with no button, like `CollectJobForm`. */
+/** Records the delivery when the controller presses Record delivery. */
 function DeliverJobForm({
   jobDate,
   isSubmitting,
@@ -524,102 +485,100 @@ function DeliverJobForm({
   isSubmitting: boolean;
   onSubmit: (payload: DeliverJobPayload) => Promise<void>;
 }) {
-  const hintId = useId();
   const [values, setValues] = useState<DeliverValues>(() => ({
     recipient: "",
     noRecipient: false,
     deliveredAt: defaultRecordedAt(jobDate),
   }));
   const [errors, setErrors] = useState<Record<string, string>>({});
-
-  const committer = useCommitOnComplete<DeliverJobPayload>({
-    commit: onSubmit,
-    errorMessage: (caught) =>
-      jobErrorMessage(caught, "Unable to record this delivery."),
-  });
-  const triggers = useCommitTriggers({
-    values,
-    validate: (current) => validateDeliver(current, jobDate),
-    committer,
-    onValidation: setErrors,
-  });
+  const [formError, setFormError] = useState<string | null>(null);
 
   function change(next: DeliverValues, field: keyof DeliverValues) {
     setErrors((current) => withoutError(current, field));
+    setFormError(null);
     setValues(next);
   }
 
   function handleNoRecipientChange(checked: boolean) {
     // Ticking the box says nobody received it, so a typed recipient goes.
-    const nextValues = {
-      ...values,
-      noRecipient: checked,
-      recipient: checked ? "" : values.recipient,
-    };
-    change(nextValues, "noRecipient");
+    change(
+      {
+        ...values,
+        noRecipient: checked,
+        recipient: checked ? "" : values.recipient,
+      },
+      "noRecipient",
+    );
     if (checked) {
       setErrors((current) => withoutError(current, "recipient"));
     }
-    triggers.commitAfterGesture(nextValues);
+  }
+
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setFormError(null);
+
+    const result = validateDeliver(values, jobDate);
+    if ("errors" in result) {
+      setErrors(result.errors);
+      return;
+    }
+
+    setErrors({});
+    try {
+      await onSubmit(result.payload);
+    } catch (caught: unknown) {
+      setFormError(jobErrorMessage(caught, "Unable to record this delivery."));
+    }
   }
 
   return (
-    <form
-      noValidate
-      className="space-y-4"
-      aria-describedby={hintId}
-      onSubmit={(event) => event.preventDefault()}
-      {...triggers.formProps}
-    >
-      <fieldset
-        disabled={committer.isCommitting || isSubmitting}
-        className="m-0 min-w-0 space-y-4 border-0 p-0"
-      >
-        <div className="space-y-2">
-          <Label htmlFor="recipient">Recipient</Label>
-          <Input
-            id="recipient"
-            value={values.recipient}
-            disabled={values.noRecipient}
-            onChange={(event) =>
-              change({ ...values, recipient: event.target.value }, "recipient")
-            }
-          />
-          <FieldError message={errors.recipient} />
-          <label
-            htmlFor="no-recipient"
-            className="flex min-h-11 items-center gap-3 rounded-xl px-1 text-base font-medium text-bb-gray-900 dark:text-bb-gray-100"
-          >
-            <input
-              id="no-recipient"
-              type="checkbox"
-              className="size-5 shrink-0 rounded border-bb-gray-300 accent-bb-cta"
-              checked={values.noRecipient}
-              onChange={(event) =>
-                handleNoRecipientChange(event.target.checked)
-              }
-            />
-            No person or recipient
-          </label>
-        </div>
-
-        <RecordedAtField
-          id="delivered-at"
-          label="Delivery time"
-          jobDate={jobDate}
-          value={values.deliveredAt}
-          onChange={(next) =>
-            change({ ...values, deliveredAt: next }, "deliveredAt")
+    <form noValidate className="space-y-4" onSubmit={handleSubmit}>
+      <div className="space-y-2">
+        <Label htmlFor="recipient">Recipient</Label>
+        <Input
+          id="recipient"
+          value={values.recipient}
+          disabled={values.noRecipient}
+          onChange={(event) =>
+            change({ ...values, recipient: event.target.value }, "recipient")
           }
-          error={errors.deliveredAt}
         />
-      </fieldset>
+        <FieldError message={errors.recipient} />
+        <label
+          htmlFor="no-recipient"
+          className="flex min-h-11 items-center gap-3 rounded-xl px-1 text-base font-medium text-bb-gray-900 dark:text-bb-gray-100"
+        >
+          <input
+            id="no-recipient"
+            type="checkbox"
+            className="size-5 shrink-0 rounded border-bb-gray-300 accent-bb-cta"
+            checked={values.noRecipient}
+            onChange={(event) => handleNoRecipientChange(event.target.checked)}
+          />
+          No person or recipient
+        </label>
+      </div>
 
-      <RecordFormFooter
-        hintId={hintId}
-        isCommitting={committer.isCommitting}
-        error={committer.error}
+      <RecordedAtField
+        id="delivered-at"
+        label="Delivery time"
+        jobDate={jobDate}
+        value={values.deliveredAt}
+        onChange={(next) =>
+          change({ ...values, deliveredAt: next }, "deliveredAt")
+        }
+        error={errors.deliveredAt}
       />
+
+      <Button type="submit" disabled={isSubmitting}>
+        Record delivery
+      </Button>
+      {formError ? (
+        <p role="alert" className="text-sm font-medium text-bb-error">
+          {formError}
+        </p>
+      ) : null}
     </form>
   );
 }

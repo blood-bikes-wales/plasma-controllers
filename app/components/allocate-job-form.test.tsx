@@ -1,20 +1,9 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { StrictMode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { mockActiveShifts } from "../../tests/job-fixtures";
 import { AllocateJobForm } from "./allocate-job-form";
-
-function deferred() {
-  let resolve: () => void = () => {};
-  let reject: (reason: unknown) => void = () => {};
-  const promise = new Promise<void>((res, rej) => {
-    resolve = res;
-    reject = rej;
-  });
-  return { promise, resolve, reject };
-}
 
 function renderForm(
   props: Partial<React.ComponentProps<typeof AllocateJobForm>> = {},
@@ -34,138 +23,51 @@ function renderForm(
 }
 
 describe("AllocateJobForm", () => {
-  it("has no submit button", () => {
+  it("has an Allocate rider button", () => {
     renderForm();
 
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Allocate rider" }),
+    ).toBeInTheDocument();
     expect(screen.getByLabelText("Active shift rider")).toBeInTheDocument();
   });
 
-  it("submits as soon as a rider is chosen, with that shift", async () => {
+  it("does not submit when a rider is only chosen", async () => {
     const user = userEvent.setup();
     const { onSubmit } = renderForm();
 
     await user.click(screen.getByLabelText("Active shift rider"));
     await user.click(await screen.findByRole("option", { name: /Sam Taylor/ }));
-
-    expect(onSubmit).toHaveBeenCalledTimes(1);
-    expect(onSubmit).toHaveBeenCalledWith("shift-2");
-  });
-
-  it("submits the first match when Enter is pressed", async () => {
-    const user = userEvent.setup();
-    const { onSubmit } = renderForm();
-
-    await user.type(screen.getByLabelText("Active shift rider"), "sam{Enter}");
-
-    expect(onSubmit).toHaveBeenCalledTimes(1);
-    expect(onSubmit).toHaveBeenCalledWith("shift-2");
-  });
-
-  it("does not allocate on a stray Enter in the empty field", async () => {
-    const user = userEvent.setup();
-    const { onSubmit } = renderForm();
-
-    await user.click(screen.getByLabelText("Active shift rider"));
-    await user.keyboard("{Enter}{Enter}");
 
     expect(onSubmit).not.toHaveBeenCalled();
-    expect(screen.getByLabelText("Active shift rider")).toHaveValue("");
-  });
-
-  it("allocates the highlighted rider on ArrowDown then Enter", async () => {
-    const user = userEvent.setup();
-    const { onSubmit } = renderForm();
-
-    await user.click(screen.getByLabelText("Active shift rider"));
-    await user.keyboard("{ArrowDown}{ArrowDown}{Enter}");
-
-    expect(onSubmit).toHaveBeenCalledTimes(1);
-    expect(onSubmit).toHaveBeenCalledWith("shift-2");
-  });
-
-  it("posts once when the same choice is reported twice before a re-render", async () => {
-    const user = userEvent.setup();
-    const pending = deferred();
-    const onSubmit = vi.fn((_shiftId: string) => pending.promise);
-    renderForm({ onSubmit });
-
-    await user.click(screen.getByLabelText("Active shift rider"));
-    const option = await screen.findByRole("option", { name: /Sam Taylor/ });
-
-    act(() => {
-      fireEvent.click(option);
-      fireEvent.click(option);
-    });
-
-    expect(onSubmit).toHaveBeenCalledTimes(1);
-
-    await act(async () => {
-      pending.resolve();
-    });
-  });
-
-  it("posts once for two different choices in the same tick, keeping the first", async () => {
-    const user = userEvent.setup();
-    const pending = deferred();
-    const onSubmit = vi.fn((_shiftId: string) => pending.promise);
-    renderForm({ onSubmit });
-
-    await user.click(screen.getByLabelText("Active shift rider"));
-    const alex = await screen.findByRole("option", { name: /Alex Morgan/ });
-    const sam = screen.getByRole("option", { name: /Sam Taylor/ });
-
-    act(() => {
-      fireEvent.click(alex);
-      fireEvent.click(sam);
-    });
-
-    expect(onSubmit).toHaveBeenCalledTimes(1);
-    expect(onSubmit).toHaveBeenCalledWith("shift-1");
-    expect(screen.getByLabelText("Active shift rider")).toHaveValue(
-      "Alex Morgan · CF12 ABC",
-    );
-
-    await act(async () => {
-      pending.resolve();
-    });
-  });
-
-  it("disables the field and announces Allocating… while the request runs", async () => {
-    const user = userEvent.setup();
-    const pending = deferred();
-    renderForm({ onSubmit: () => pending.promise });
-
-    expect(screen.getByRole("status")).toBeEmptyDOMElement();
-
-    await user.click(screen.getByLabelText("Active shift rider"));
-    await user.click(await screen.findByRole("option", { name: /Sam Taylor/ }));
-
-    expect(screen.getByRole("status")).toHaveTextContent("Allocating…");
-    expect(screen.getByRole("button", { name: "Change" })).toBeDisabled();
-
-    await act(async () => {
-      pending.resolve();
-    });
-
-    expect(screen.getByRole("status")).toBeEmptyDOMElement();
-  });
-
-  it("keeps the choice and focus on the field after a success", async () => {
-    const user = userEvent.setup();
-    renderForm();
-
-    await user.click(screen.getByLabelText("Active shift rider"));
-    await user.click(await screen.findByRole("option", { name: /Sam Taylor/ }));
-
     expect(screen.getByLabelText("Active shift rider")).toHaveValue(
       "Sam Taylor · CF34 DEF",
     );
-    expect(screen.getByLabelText("Active shift rider")).toHaveFocus();
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  it("shows the error under the field, clears the choice, and keeps focus on a usable field", async () => {
+  it("submits the chosen shift when Allocate rider is pressed", async () => {
+    const user = userEvent.setup();
+    const { onSubmit } = renderForm();
+
+    await user.click(screen.getByLabelText("Active shift rider"));
+    await user.click(await screen.findByRole("option", { name: /Sam Taylor/ }));
+    await user.click(screen.getByRole("button", { name: "Allocate rider" }));
+
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onSubmit).toHaveBeenCalledWith("shift-2");
+  });
+
+  it("requires a rider before submitting", async () => {
+    const user = userEvent.setup();
+    const { onSubmit } = renderForm();
+
+    await user.click(screen.getByRole("button", { name: "Allocate rider" }));
+
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(screen.getByText("Select a rider on an active shift")).toBeVisible();
+  });
+
+  it("shows the error under the field and clears the choice on failure", async () => {
     const user = userEvent.setup();
     const onSubmit = vi
       .fn<(shiftId: string) => Promise<void>>()
@@ -175,6 +77,7 @@ describe("AllocateJobForm", () => {
 
     await user.click(screen.getByLabelText("Active shift rider"));
     await user.click(await screen.findByRole("option", { name: /Sam Taylor/ }));
+    await user.click(screen.getByRole("button", { name: "Allocate rider" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Allocate only accepts a rider.",
@@ -182,92 +85,28 @@ describe("AllocateJobForm", () => {
     const field = screen.getByLabelText("Active shift rider");
     expect(field).toHaveValue("");
     expect(field).toBeEnabled();
-    expect(field).toHaveFocus();
-    expect(screen.getByRole("status")).toBeEmptyDOMElement();
 
-    // The controller can choose again, and the old error goes.
+    await user.click(field);
     await user.click(
       await screen.findByRole("option", { name: /Alex Morgan/ }),
     );
+    await user.click(screen.getByRole("button", { name: "Allocate rider" }));
 
     expect(onSubmit).toHaveBeenCalledTimes(2);
     expect(onSubmit).toHaveBeenLastCalledWith("shift-1");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  it("does not take focus back from somewhere the user moved during the request", async () => {
-    const user = userEvent.setup();
-    const pending = deferred();
-    render(
-      <>
-        <input aria-label="Elsewhere" />
-        <AllocateJobForm
-          shifts={mockActiveShifts}
-          currentShiftId={null}
-          currentRiderName={null}
-          isSubmitting={false}
-          onSubmit={() => pending.promise}
-        />
-      </>,
-    );
-
-    await user.click(screen.getByLabelText("Active shift rider"));
-    await user.click(await screen.findByRole("option", { name: /Sam Taylor/ }));
-    await user.click(screen.getByLabelText("Elsewhere"));
-    expect(screen.getByLabelText("Elsewhere")).toHaveFocus();
-
-    await act(async () => {
-      pending.resolve();
-    });
-
-    expect(screen.getByLabelText("Elsewhere")).toHaveFocus();
-    expect(screen.getByLabelText("Active shift rider")).not.toHaveFocus();
-  });
-
-  it("keeps an always-present live region for the status line", () => {
-    renderForm();
-
-    const status = screen.getByRole("status");
-    expect(status).toBeEmptyDOMElement();
-    expect(status.className).toContain("min-h-5");
-    expect(status.className).not.toContain("hidden");
-  });
-
-  it("makes exactly one POST per choice under StrictMode", async () => {
-    const user = userEvent.setup();
-    const onSubmit = vi.fn(async (_shiftId: string) => {});
-    render(
-      <StrictMode>
-        <AllocateJobForm
-          shifts={mockActiveShifts}
-          currentShiftId={null}
-          currentRiderName={null}
-          isSubmitting={false}
-          onSubmit={onSubmit}
-        />
-      </StrictMode>,
-    );
-
-    await user.click(screen.getByLabelText("Active shift rider"));
-    await user.click(await screen.findByRole("option", { name: /Sam Taylor/ }));
-    expect(onSubmit).toHaveBeenCalledTimes(1);
-    expect(onSubmit).toHaveBeenCalledWith("shift-2");
-
-    await user.click(screen.getByRole("button", { name: "Change" }));
-    await user.click(
-      await screen.findByRole("option", { name: /Alex Morgan/ }),
-    );
-    expect(onSubmit).toHaveBeenCalledTimes(2);
-    expect(onSubmit).toHaveBeenLastCalledWith("shift-1");
-  });
-
-  it("explains when no rider is on shift and offers nothing to choose", () => {
+  it("explains when no rider is on shift and disables the button", () => {
     const { onSubmit } = renderForm({ shifts: [] });
 
     expect(
       screen.getByText("No riders are currently on an active shift."),
     ).toBeInTheDocument();
     expect(screen.getByLabelText("Active shift rider")).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "Allocate rider" }),
+    ).toBeDisabled();
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
@@ -275,6 +114,9 @@ describe("AllocateJobForm", () => {
     renderForm({ isSubmitting: true });
 
     expect(screen.getByLabelText("Active shift rider")).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "Allocate rider" }),
+    ).toBeDisabled();
   });
 
   describe("on an Allocated job", () => {
@@ -292,7 +134,7 @@ describe("AllocateJobForm", () => {
       );
     });
 
-    it("posts the other rider when Change is used", async () => {
+    it("posts the other rider when Change then Allocate rider are used", async () => {
       const user = userEvent.setup();
       const { onSubmit } = renderForm({
         currentShiftId: "shift-1",
@@ -303,12 +145,15 @@ describe("AllocateJobForm", () => {
       await user.click(
         await screen.findByRole("option", { name: /Sam Taylor/ }),
       );
+      expect(onSubmit).not.toHaveBeenCalled();
+
+      await user.click(screen.getByRole("button", { name: "Allocate rider" }));
 
       expect(onSubmit).toHaveBeenCalledTimes(1);
       expect(onSubmit).toHaveBeenCalledWith("shift-2");
     });
 
-    it("posts nothing when the current rider is chosen again", async () => {
+    it("posts nothing when the current rider is chosen again and Allocate rider is pressed", async () => {
       const user = userEvent.setup();
       const { onSubmit } = renderForm({
         currentShiftId: "shift-1",
@@ -319,6 +164,7 @@ describe("AllocateJobForm", () => {
       await user.click(
         await screen.findByRole("option", { name: /Alex Morgan/ }),
       );
+      await user.click(screen.getByRole("button", { name: "Allocate rider" }));
 
       expect(onSubmit).not.toHaveBeenCalled();
       expect(screen.getByLabelText("New rider on shift")).toHaveValue(
@@ -341,6 +187,7 @@ describe("AllocateJobForm", () => {
       await user.click(
         await screen.findByRole("option", { name: /Sam Taylor/ }),
       );
+      await user.click(screen.getByRole("button", { name: "Allocate rider" }));
 
       expect(await screen.findByRole("alert")).toHaveTextContent("Nope");
       expect(screen.getByLabelText("New rider on shift")).toHaveValue(

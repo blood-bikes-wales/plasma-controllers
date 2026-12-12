@@ -367,7 +367,7 @@ describe("Job detail lifecycle", () => {
     ).toBeInTheDocument();
   });
 
-  it("allocates a rider as soon as one is chosen and advances the job status", async () => {
+  it("allocates a rider when Allocate rider is pressed and advances the job status", async () => {
     const user = userEvent.setup();
     renderJobDetail();
 
@@ -379,8 +379,10 @@ describe("Job detail lifecycle", () => {
     await user.click(
       await screen.findByRole("option", { name: /Alex Morgan/ }),
     );
+    expect(screen.getByText("New")).toBeInTheDocument();
 
-    // No button was pressed: choosing the rider is the commit.
+    await user.click(screen.getByRole("button", { name: "Allocate rider" }));
+
     await waitFor(() => {
       expect(screen.getByText("Allocated")).toBeInTheDocument();
     });
@@ -430,28 +432,41 @@ function serveJobAfterLoad(jobId: string, served: DeliveryJob) {
   return reads;
 }
 
-describe("Allocate rider on selection", () => {
+describe("Allocate rider on submit", () => {
   const newJobId = mockActiveJobs[0].id;
   const allocatedJobId = mockActiveJobs[1].id;
 
-  it("has no Allocate rider button", async () => {
-    renderJobDetail();
+  async function chooseRider(
+    user: ReturnType<typeof userEvent.setup>,
+    name: RegExp,
+  ) {
+    await user.click(await screen.findByLabelText("Active shift rider"));
+    await user.click(await screen.findByRole("option", { name }));
+  }
+
+  it("has an Allocate rider button and does not post on selection alone", async () => {
+    const user = userEvent.setup();
+    const { fetchStub } = renderJobDetail();
 
     expect(
       await screen.findByRole("heading", { name: "Assign a rider" }),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: /allocate rider/i }),
-    ).not.toBeInTheDocument();
+      screen.getByRole("button", { name: "Allocate rider" }),
+    ).toBeInTheDocument();
     expect(screen.getByLabelText("Active shift rider")).toBeInTheDocument();
+
+    await chooseRider(user, /Sam Taylor/);
+    expect(allocateCalls(fetchStub)).toHaveLength(0);
+    expect(screen.getByText("New")).toBeInTheDocument();
   });
 
-  it("posts once with the chosen shiftId", async () => {
+  it("posts once with the chosen shiftId when Allocate rider is pressed", async () => {
     const user = userEvent.setup();
     const { fetchStub } = renderJobDetail();
 
-    await user.click(await screen.findByLabelText("Active shift rider"));
-    await user.click(await screen.findByRole("option", { name: /Sam Taylor/ }));
+    await chooseRider(user, /Sam Taylor/);
+    await user.click(screen.getByRole("button", { name: "Allocate rider" }));
 
     const riderLine = (await screen.findByText(/Allocated rider:/)).closest(
       "p",
@@ -460,10 +475,10 @@ describe("Allocate rider on selection", () => {
     expect(allocateBodies(fetchStub)).toEqual([{ shiftId: "shift-2" }]);
   });
 
-  it("disables the field and says Allocating… while the request runs", async () => {
+  it("disables the field and button while the request runs", async () => {
     const user = userEvent.setup();
     renderJobDetail();
-    const field = await screen.findByLabelText("Active shift rider");
+    await screen.findByLabelText("Active shift rider");
 
     // Hold the allocate request open.
     const realFetch = globalThis.fetch;
@@ -481,19 +496,25 @@ describe("Allocate rider on selection", () => {
       }),
     );
 
-    await user.click(field);
-    await user.click(
-      await screen.findByRole("option", { name: /Alex Morgan/ }),
-    );
+    await chooseRider(user, /Alex Morgan/);
+    await user.click(screen.getByRole("button", { name: "Allocate rider" }));
 
-    expect(await screen.findByText("Allocating…")).toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent("Allocating…");
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", { name: "Allocate rider" }),
+      ).toBeDisabled();
+    });
     expect(screen.getByRole("button", { name: "Change" })).toBeDisabled();
 
     release();
 
     expect(await screen.findByText(/Allocated rider:/)).toBeInTheDocument();
-    expect(screen.queryByText("Allocating…")).not.toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Change rider" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Allocate rider" }),
+    ).toBeEnabled();
   });
 
   it("shows a failure under the field, clears the selection and leaves the field usable", async () => {
@@ -502,10 +523,8 @@ describe("Allocate rider on selection", () => {
       allocateError: "Allocate only accepts a rider on an active Plasma shift.",
     });
 
-    await user.click(await screen.findByLabelText("Active shift rider"));
-    await user.click(
-      await screen.findByRole("option", { name: /Alex Morgan/ }),
-    );
+    await chooseRider(user, /Alex Morgan/);
+    await user.click(screen.getByRole("button", { name: "Allocate rider" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Allocate only accepts a rider on an active Plasma shift.",
@@ -513,7 +532,6 @@ describe("Allocate rider on selection", () => {
     const field = screen.getByLabelText("Active shift rider");
     expect(field).toHaveValue("");
     expect(field).toBeEnabled();
-    expect(field).toHaveFocus();
     // Still a New job with the form on show.
     expect(screen.getByText("New")).toBeInTheDocument();
     expect(
@@ -521,7 +539,9 @@ describe("Allocate rider on selection", () => {
     ).toBeInTheDocument();
 
     // And the controller can pick again.
+    await user.click(field);
     await user.click(await screen.findByRole("option", { name: /Sam Taylor/ }));
+    await user.click(screen.getByRole("button", { name: "Allocate rider" }));
     await waitFor(() => expect(allocateCalls(fetchStub)).toHaveLength(2));
     expect(allocateBodies(fetchStub)).toEqual([
       { shiftId: "shift-1" },
@@ -536,21 +556,17 @@ describe("Allocate rider on selection", () => {
       await screen.findByText("No riders are currently on an active shift."),
     ).toBeInTheDocument();
     expect(screen.getByLabelText("Active shift rider")).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "Allocate rider" }),
+    ).toBeDisabled();
   });
 
-  it("posts once when the choice is reported twice", async () => {
+  it("does not post when a rider is only chosen", async () => {
     const user = userEvent.setup();
     const { fetchStub } = renderJobDetail();
 
-    await user.click(await screen.findByLabelText("Active shift rider"));
-    const option = await screen.findByRole("option", { name: /Sam Taylor/ });
-    act(() => {
-      fireEvent.click(option);
-      fireEvent.click(option);
-    });
-
-    expect(await screen.findByText(/Allocated rider:/)).toBeInTheDocument();
-    expect(allocateCalls(fetchStub)).toHaveLength(1);
+    await chooseRider(user, /Sam Taylor/);
+    expect(allocateCalls(fetchStub)).toHaveLength(0);
   });
 
   it("offers the form on an Allocated job, labelled as a change, with the current rider as its value", async () => {
@@ -569,6 +585,9 @@ describe("Allocate rider on selection", () => {
     expect(
       screen.getByRole("heading", { name: "Record collection" }),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Allocate rider" }),
+    ).toBeInTheDocument();
   });
 
   it("re-allocates an Allocated job, posts once and shows the new rider", async () => {
@@ -577,6 +596,9 @@ describe("Allocate rider on selection", () => {
 
     await user.click(await screen.findByRole("button", { name: "Change" }));
     await user.click(await screen.findByRole("option", { name: /Sam Taylor/ }));
+    expect(allocateCalls(fetchStub)).toHaveLength(0);
+
+    await user.click(screen.getByRole("button", { name: "Allocate rider" }));
 
     await waitFor(() => {
       expect(
@@ -601,6 +623,7 @@ describe("Allocate rider on selection", () => {
     await user.click(
       await screen.findByRole("option", { name: /Alex Morgan/ }),
     );
+    await user.click(screen.getByRole("button", { name: "Allocate rider" }));
 
     expect(screen.getByLabelText("New rider on shift")).toHaveValue(
       "Alex Morgan · CF12 ABC",
@@ -664,6 +687,7 @@ describe("Allocate rider on selection", () => {
 
     await user.click(await screen.findByRole("button", { name: "Change" }));
     await user.click(await screen.findByRole("option", { name: /Sam Taylor/ }));
+    await user.click(screen.getByRole("button", { name: "Allocate rider" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Allocate only accepts a rider on an active Plasma shift.",
@@ -671,7 +695,6 @@ describe("Allocate rider on selection", () => {
     expect(screen.getByLabelText("New rider on shift")).toHaveValue(
       "Alex Morgan · CF12 ABC",
     );
-    expect(screen.getByLabelText("New rider on shift")).toHaveFocus();
     expect(screen.getByRole("button", { name: "Change" })).toBeEnabled();
   });
 
@@ -711,10 +734,8 @@ describe("Allocate rider on selection", () => {
     await screen.findByLabelText("Active shift rider");
     const calls = stubShiftsAfterLoad([[mockActiveShifts[1]]]);
 
-    await user.click(screen.getByLabelText("Active shift rider"));
-    await user.click(
-      await screen.findByRole("option", { name: /Alex Morgan/ }),
-    );
+    await chooseRider(user, /Alex Morgan/);
+    await user.click(screen.getByRole("button", { name: "Allocate rider" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "The selected shift is invalid.",
@@ -735,8 +756,8 @@ describe("Allocate rider on selection", () => {
     await screen.findByLabelText("Active shift rider");
     const calls = stubShiftsAfterLoad([mockActiveShifts]);
 
-    await user.click(screen.getByLabelText("Active shift rider"));
-    await user.click(await screen.findByRole("option", { name: /Sam Taylor/ }));
+    await chooseRider(user, /Sam Taylor/);
+    await user.click(screen.getByRole("button", { name: "Allocate rider" }));
 
     await screen.findByText(/Allocated rider:/);
     await waitFor(() => expect(calls).toHaveLength(1));
@@ -748,10 +769,8 @@ describe("Allocate rider on selection", () => {
     await screen.findByLabelText("Active shift rider");
     const calls = stubShiftsAfterLoad(["error"]);
 
-    await user.click(screen.getByLabelText("Active shift rider"));
-    await user.click(
-      await screen.findByRole("option", { name: /Alex Morgan/ }),
-    );
+    await chooseRider(user, /Alex Morgan/);
+    await user.click(screen.getByRole("button", { name: "Allocate rider" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "The selected shift is invalid.",
@@ -767,7 +786,7 @@ describe("Allocate rider on selection", () => {
   it("ignores an allocation result that arrives after the page moved to another job", async () => {
     const user = userEvent.setup();
     const { router } = renderJobDetail();
-    const field = await screen.findByLabelText("Active shift rider");
+    await screen.findByLabelText("Active shift rider");
 
     // Hold the allocate request for JB-1042 open.
     const realFetch = globalThis.fetch;
@@ -786,9 +805,11 @@ describe("Allocate rider on selection", () => {
       }),
     );
 
-    await user.click(field);
-    await user.click(await screen.findByRole("option", { name: /Sam Taylor/ }));
-    expect(await screen.findByText("Allocating…")).toBeInTheDocument();
+    await chooseRider(user, /Sam Taylor/);
+    await user.click(screen.getByRole("button", { name: "Allocate rider" }));
+    expect(
+      screen.getByRole("button", { name: "Allocate rider" }),
+    ).toBeDisabled();
 
     await act(async () => {
       await router.navigate(`/jobs/${allocatedJobId}`);
@@ -832,6 +853,7 @@ describe("Allocate rider on selection", () => {
 
     await user.click(screen.getByRole("button", { name: "Change" }));
     await user.click(await screen.findByRole("option", { name: /Sam Taylor/ }));
+    await user.click(screen.getByRole("button", { name: "Allocate rider" }));
 
     // The page now shows the job as it really is, and says why the change failed.
     expect(
@@ -862,6 +884,7 @@ describe("Allocate rider on selection", () => {
 
     await user.click(screen.getByRole("button", { name: "Change" }));
     await user.click(await screen.findByRole("option", { name: /Sam Taylor/ }));
+    await user.click(screen.getByRole("button", { name: "Allocate rider" }));
 
     await waitFor(() => expect(reads).toHaveLength(1));
     // The field's own error is the only alert.
@@ -884,10 +907,8 @@ describe("Allocate rider on selection", () => {
     await screen.findByLabelText("Active shift rider");
     const reads = serveJobAfterLoad(newJob.id, newJob);
 
-    await user.click(screen.getByLabelText("Active shift rider"));
-    await user.click(
-      await screen.findByRole("option", { name: /Alex Morgan/ }),
-    );
+    await chooseRider(user, /Alex Morgan/);
+    await user.click(screen.getByRole("button", { name: "Allocate rider" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "The selected shift is invalid.",
@@ -905,10 +926,8 @@ describe("Allocate rider on selection", () => {
     await screen.findByLabelText("Active shift rider");
     const reads = serveJobAfterLoad(newJob.id, newJob);
 
-    await user.click(screen.getByLabelText("Active shift rider"));
-    await user.click(
-      await screen.findByRole("option", { name: /Alex Morgan/ }),
-    );
+    await chooseRider(user, /Alex Morgan/);
+    await user.click(screen.getByRole("button", { name: "Allocate rider" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Server error.");
     await new Promise((resolve) => setTimeout(resolve, 30));
@@ -1259,10 +1278,10 @@ describe("Record collection and delivery time only", () => {
       active: [collected],
     });
 
-    // Ticking the box is the last missing field: it records at once.
     await user.click(
       await screen.findByRole("checkbox", { name: "No person or recipient" }),
     );
+    await user.click(screen.getByRole("button", { name: "Record delivery" }));
 
     expect(
       await screen.findByText(/^Delivered .+, no recipient$/),
@@ -2149,59 +2168,68 @@ describe("Record collection and delivery on submit", () => {
     return release;
   }
 
-  describe("no buttons", () => {
-    it("has no Record collection button, only the fields and a hint about when it saves", async () => {
+  async function submitCollection(user: User) {
+    await user.click(screen.getByRole("button", { name: "Record collection" }));
+  }
+
+  async function submitDelivery(user: User) {
+    await user.click(screen.getByRole("button", { name: "Record delivery" }));
+  }
+
+  async function fillCollection(
+    user: User,
+    {
+      contents = "Yes",
+      jobNumber = "JN-0042",
+      time = "14:30",
+    }: { contents?: string; jobNumber?: string; time?: string } = {},
+  ) {
+    await chooseContents(user, contents);
+    const jobField = screen.getByLabelText("Job number");
+    await user.clear(jobField);
+    await user.type(jobField, jobNumber);
+    setTime("Collection time", time);
+  }
+
+  describe("submit buttons", () => {
+    it("has a Record collection button and no auto-save hint", async () => {
       renderCollect();
 
       const section = await screen.findByRole("region", {
         name: "Record collection",
       });
       expect(
-        screen.queryByRole("button", { name: /record collection/i }),
-      ).not.toBeInTheDocument();
-      expect(within(section).queryByRole("button")).not.toBeInTheDocument();
+        within(section).getByRole("button", { name: "Record collection" }),
+      ).toBeInTheDocument();
       expect(
-        within(section).getByText(
-          /Records when you press Enter or leave the form once everything is filled in/,
+        within(section).queryByText(
+          /Records when you press Enter or leave the form/,
         ),
-      ).toBeVisible();
+      ).not.toBeInTheDocument();
       expect(screen.getByLabelText("Contents confirmed")).toBeInTheDocument();
       expect(screen.getByLabelText("Job number")).toBeInTheDocument();
       expect(screen.getByLabelText("Collection time")).toBeInTheDocument();
     });
 
-    it("has no Record delivery button, only the fields and the same hint", async () => {
+    it("has a Record delivery button and no auto-save hint", async () => {
       renderDeliver();
 
       const section = await screen.findByRole("region", {
         name: "Record delivery",
       });
       expect(
-        screen.queryByRole("button", { name: /record delivery/i }),
-      ).not.toBeInTheDocument();
-      expect(within(section).queryByRole("button")).not.toBeInTheDocument();
+        within(section).getByRole("button", { name: "Record delivery" }),
+      ).toBeInTheDocument();
       expect(
-        within(section).getByText(
-          /Records when you press Enter or leave the form once everything is filled in/,
+        within(section).queryByText(
+          /Records when you press Enter or leave the form/,
         ),
-      ).toBeVisible();
+      ).not.toBeInTheDocument();
       expect(screen.getByLabelText("Recipient")).toBeInTheDocument();
       expect(
         screen.getByRole("checkbox", { name: "No person or recipient" }),
       ).toBeInTheDocument();
       expect(screen.getByLabelText("Delivery time")).toBeInTheDocument();
-    });
-
-    it("describes the form with the hint", async () => {
-      renderCollect();
-
-      const section = await screen.findByRole("region", {
-        name: "Record collection",
-      });
-      const form = section.querySelector("form");
-      expect(form).toHaveAccessibleDescription(
-        /Records when you press Enter or leave the form/,
-      );
     });
   });
 
@@ -2218,7 +2246,6 @@ describe("Record collection and delivery on submit", () => {
         missing: "job number",
         fill: async (user: User) => {
           await chooseContents(user);
-          await user.click(screen.getByLabelText("Job number"));
         },
         error: "Enter a job number",
       },
@@ -2239,21 +2266,14 @@ describe("Record collection and delivery on submit", () => {
         },
         error: "Enter a collection time",
       },
-    ])("collection: $missing missing, Enter and leaving the form both do nothing", async ({
-      fill,
-      error,
-    }) => {
+    ])("collection: $missing missing", async ({ fill, error }) => {
       const user = userEvent.setup();
       const { fetchStub } = renderCollect();
       await screen.findByLabelText("Job number");
 
       await fill(user);
-      await user.keyboard("{Enter}");
+      await submitCollection(user);
       expect(await screen.findByText(error)).toBeVisible();
-
-      await user.click(document.body);
-      await settle();
-
       expect(posts(fetchStub, "collect")).toHaveLength(0);
     });
 
@@ -2263,11 +2283,10 @@ describe("Record collection and delivery on submit", () => {
 
       await chooseContents(user);
       await user.type(screen.getByLabelText("Job number"), "JN-1");
-      // A time input reports "" for a half-typed time, but never trust that.
       fireEvent.change(screen.getByLabelText("Collection time"), {
         target: { value: "25:99" },
       });
-      await user.keyboard("{Enter}");
+      await submitCollection(user);
       await settle();
 
       expect(posts(fetchStub, "collect")).toHaveLength(0);
@@ -2276,9 +2295,7 @@ describe("Record collection and delivery on submit", () => {
     it.each([
       {
         missing: "recipient",
-        fill: async (user: User) => {
-          await user.click(screen.getByLabelText("Recipient"));
-        },
+        fill: async (_user: User) => {},
         error: "Enter the recipient",
       },
       {
@@ -2296,21 +2313,14 @@ describe("Record collection and delivery on submit", () => {
         },
         error: "Enter a delivery time",
       },
-    ])("delivery: $missing missing, Enter and leaving the form both do nothing", async ({
-      fill,
-      error,
-    }) => {
+    ])("delivery: $missing missing", async ({ fill, error }) => {
       const user = userEvent.setup();
       const { fetchStub } = renderDeliver();
       await screen.findByLabelText("Recipient");
 
       await fill(user);
-      await user.keyboard("{Enter}");
+      await submitDelivery(user);
       expect(await screen.findByText(error)).toBeVisible();
-
-      await user.click(document.body);
-      await settle();
-
       expect(posts(fetchStub, "deliver")).toHaveLength(0);
     });
 
@@ -2323,12 +2333,13 @@ describe("Record collection and delivery on submit", () => {
       await user.click(
         screen.getByRole("checkbox", { name: "No person or recipient" }),
       );
+      await submitDelivery(user);
       await settle();
 
       expect(posts(fetchStub, "deliver")).toHaveLength(0);
     });
 
-    it("collection: choosing the contents does not record while the job number is empty", async () => {
+    it("collection: choosing the contents does not record", async () => {
       const user = userEvent.setup();
       const { fetchStub } = renderCollect();
 
@@ -2338,21 +2349,18 @@ describe("Record collection and delivery on submit", () => {
       expect(posts(fetchStub, "collect")).toHaveLength(0);
     });
 
-    it("delivery: unticking the box does not record", async () => {
+    it("delivery: ticking the box alone does not record", async () => {
       const user = userEvent.setup();
-      const { fetchStub } = renderDeliver({
-        recordFailures: { deliver: [{ status: 500, message: "Nope." }] },
-      });
+      const { fetchStub } = renderDeliver();
 
-      const box = await screen.findByRole("checkbox", {
-        name: "No person or recipient",
-      });
-      await user.click(box);
-      expect(await screen.findByRole("alert")).toHaveTextContent("Nope.");
-      await user.click(box);
+      await user.click(
+        await screen.findByRole("checkbox", {
+          name: "No person or recipient",
+        }),
+      );
       await settle();
 
-      expect(posts(fetchStub, "deliver")).toHaveLength(1);
+      expect(posts(fetchStub, "deliver")).toHaveLength(0);
     });
   });
 
@@ -2368,61 +2376,28 @@ describe("Record collection and delivery on submit", () => {
       expect(posts(fetchStub, "collect")).toHaveLength(0);
     });
 
-    it("posts nothing when tabbing through the unchanged collection form and out of it", async () => {
+    it("posts nothing when leaving a filled collection form without pressing the button", async () => {
       const user = userEvent.setup();
       const { fetchStub } = renderCollect();
-      const field = await screen.findByLabelText("Contents confirmed");
 
-      field.focus();
-      // Contents, job number, collection time, then out into the next section.
-      await user.tab();
-      await user.tab();
-      await user.tab();
-      await user.tab();
+      await fillCollection(user);
       await user.click(document.body);
       await settle();
 
       expect(posts(fetchStub, "collect")).toHaveLength(0);
     });
 
-    it("posts nothing when tabbing through the delivery form whose time is prefilled", async () => {
+    it("posts nothing when leaving a filled delivery form without pressing the button", async () => {
       const user = userEvent.setup();
       const { fetchStub } = renderDeliver();
-      const recipient = await screen.findByLabelText("Recipient");
+      await screen.findByLabelText("Delivery time");
 
-      expect(screen.getByLabelText("Delivery time")).not.toHaveValue("");
-      recipient.focus();
-      await user.tab();
-      await user.tab();
-      await user.tab();
-      await user.tab();
+      setTime("Delivery time", "15:10");
+      await user.type(screen.getByLabelText("Recipient"), "Sister Jones");
       await user.click(document.body);
       await settle();
 
       expect(posts(fetchStub, "deliver")).toHaveLength(0);
-    });
-
-    it("posts nothing for a field that was changed and put back", async () => {
-      const user = userEvent.setup();
-      const { fetchStub } = renderDeliver({
-        recordFailures: { deliver: [{ status: 500, message: "Nope." }] },
-      });
-      const recipient = await screen.findByLabelText("Recipient");
-      const original = (
-        screen.getByLabelText("Delivery time") as HTMLInputElement
-      ).value;
-
-      // A failed attempt first, so the form is complete and kept.
-      await user.type(recipient, "Sister Jones{Enter}");
-      expect(await screen.findByRole("alert")).toBeVisible();
-      expect(posts(fetchStub, "deliver")).toHaveLength(1);
-
-      setTime("Delivery time", "04:20");
-      setTime("Delivery time", original);
-      await user.click(document.body);
-      await settle();
-
-      expect(posts(fetchStub, "deliver")).toHaveLength(1);
     });
 
     it("does not post per keystroke", async () => {
@@ -2437,15 +2412,18 @@ describe("Record collection and delivery on submit", () => {
     });
   });
 
-  describe("completing the form", () => {
-    it("collection: choosing the contents last records once with the right payload", async () => {
+  describe("pressing the submit button", () => {
+    it("collection: records once with the right payload", async () => {
       const user = userEvent.setup();
       const { fetchStub } = renderCollect();
 
-      await user.type(await screen.findByLabelText("Job number"), "JN-0042");
-      setTime("Collection time", "14:30");
+      await fillCollection(user, {
+        contents: "No",
+        jobNumber: "JN-0042",
+        time: "14:30",
+      });
       expect(posts(fetchStub, "collect")).toHaveLength(0);
-      await chooseContents(user, "No");
+      await submitCollection(user);
 
       expect(
         await screen.findByText("Collected 10 Mar, 14:30 · job JN-0042"),
@@ -2469,7 +2447,7 @@ describe("Record collection and delivery on submit", () => {
       ]).toEqual([2026, 3, 10, 14, 30]);
     });
 
-    it("collection: Enter in the job number records once, trimmed", async () => {
+    it("collection: Enter in the job number activates the submit button", async () => {
       const user = userEvent.setup();
       const { fetchStub } = renderCollect();
 
@@ -2482,24 +2460,7 @@ describe("Record collection and delivery on submit", () => {
       ]);
     });
 
-    it.each([
-      "Contents confirmed",
-      "Job number",
-      "Collection time",
-    ])("collection: Enter in the %s field of a complete form records", async (label) => {
-      const user = userEvent.setup();
-      const { fetchStub } = renderCollect();
-
-      await chooseContents(user);
-      await user.type(screen.getByLabelText("Job number"), "JN-8");
-      await user.click(screen.getByLabelText(label));
-      await user.keyboard("{Enter}");
-
-      expect(await screen.findByText(/job JN-8$/)).toBeVisible();
-      expect(posts(fetchStub, "collect")).toHaveLength(1);
-    });
-
-    it("delivery: ticking 'No person or recipient' last records once without a recipient", async () => {
+    it("delivery: ticking 'No person or recipient' then Record delivery posts without a recipient", async () => {
       const user = userEvent.setup();
       const { fetchStub } = renderDeliver();
       await screen.findByLabelText("Delivery time");
@@ -2508,6 +2469,8 @@ describe("Record collection and delivery on submit", () => {
       await user.click(
         screen.getByRole("checkbox", { name: "No person or recipient" }),
       );
+      expect(posts(fetchStub, "deliver")).toHaveLength(0);
+      await submitDelivery(user);
 
       expect(
         await screen.findByText("Delivered 10 Mar, 15:10, no recipient"),
@@ -2539,27 +2502,6 @@ describe("Record collection and delivery on submit", () => {
       ]);
     });
 
-    it("delivery: ticking the box on an already complete form waits for Enter", async () => {
-      const user = userEvent.setup();
-      const { fetchStub } = renderDeliver();
-      await screen.findByLabelText("Delivery time");
-
-      await user.type(screen.getByLabelText("Recipient"), "Sister Jones");
-      await user.click(
-        screen.getByRole("checkbox", { name: "No person or recipient" }),
-      );
-      await settle();
-      // The recipient field is now cleared and disabled; nothing was missing,
-      // so the toggle alone was not the completing step.
-      expect(posts(fetchStub, "deliver")).toHaveLength(0);
-
-      await user.keyboard("{Enter}");
-      expect(await screen.findByText(/, no recipient$/)).toBeVisible();
-      expect(bodies(fetchStub, "deliver")).toMatchObject([
-        { noRecipient: true },
-      ]);
-    });
-
     it("relay leg: the date-and-time picker records the entered date and time", async () => {
       const user = userEvent.setup();
       const { fetchStub } = renderJobDetail({
@@ -2570,8 +2512,7 @@ describe("Record collection and delivery on submit", () => {
       await chooseContents(user);
       await user.type(screen.getByLabelText("Job number"), "JN-9");
       setTime("Collection time", "2026-03-11T08:15");
-      await user.keyboard("{Enter}");
-      await settle();
+      await submitCollection(user);
 
       const [body] = bodies(fetchStub, "collect");
       const sent = new Date(body.collectedAt);
@@ -2581,123 +2522,27 @@ describe("Record collection and delivery on submit", () => {
     });
   });
 
-  describe("leaving the form", () => {
-    it("records after an edit when focus leaves the form", async () => {
-      const user = userEvent.setup();
-      const { fetchStub } = renderCollect();
-
-      await chooseContents(user);
-      await user.type(screen.getByLabelText("Job number"), "JN-0050");
-      expect(posts(fetchStub, "collect")).toHaveLength(0);
-      await user.click(document.body);
-
-      expect(await screen.findByText(/job JN-0050$/)).toBeVisible();
-      expect(posts(fetchStub, "collect")).toHaveLength(1);
-    });
-
-    it("records when tabbing out of the last field after editing an earlier one", async () => {
-      const user = userEvent.setup();
-      const { fetchStub } = renderCollect();
-
-      await chooseContents(user);
-      await user.type(screen.getByLabelText("Job number"), "JN-0051");
-      // Into the time field: still inside the form.
-      await user.tab();
-      expect(screen.getByLabelText("Collection time")).toHaveFocus();
-      await settle();
-      expect(posts(fetchStub, "collect")).toHaveLength(0);
-      // Out of the form.
-      await user.tab();
-
-      expect(await screen.findByText(/job JN-0051$/)).toBeVisible();
-      expect(posts(fetchStub, "collect")).toHaveLength(1);
-    });
-
-    it("does not record when focus moves to another field inside the form", async () => {
-      const user = userEvent.setup();
-      const { fetchStub } = renderDeliver();
-      await screen.findByLabelText("Delivery time");
-
-      await user.type(screen.getByLabelText("Recipient"), "Sister Jones");
-      await user.click(screen.getByLabelText("Delivery time"));
-      await user.click(screen.getByLabelText("Recipient"));
-      await user.click(
-        screen.getByRole("checkbox", { name: "No person or recipient" }),
-      );
-      await settle();
-
-      expect(posts(fetchStub, "deliver")).toHaveLength(0);
-    });
-
-    it("does not record when the window loses focus and the field keeps it", async () => {
-      const user = userEvent.setup();
-      const { fetchStub } = renderDeliver();
-      await screen.findByLabelText("Delivery time");
-
-      const recipient = screen.getByLabelText("Recipient");
-      await user.type(recipient, "Sister Jones");
-      expect(recipient).toHaveFocus();
-      // What a browser sends when the user switches tab or app.
-      fireEvent.blur(recipient);
-      await settle();
-
-      expect(posts(fetchStub, "deliver")).toHaveLength(0);
-    });
-
-    it("does not record when a press inside the form blurs the field without focusing another (Safari/Firefox on a checkbox)", async () => {
-      const user = userEvent.setup();
-      const { fetchStub } = renderDeliver();
-      await screen.findByLabelText("Delivery time");
-
-      const recipient = screen.getByLabelText("Recipient");
-      await user.type(recipient, "Sister Jones");
-      const box = screen.getByRole("checkbox", {
-        name: "No person or recipient",
-      });
-      fireEvent.mouseDown(box);
-      act(() => recipient.blur());
-      fireEvent.mouseUp(box);
-      await settle();
-
-      expect(posts(fetchStub, "deliver")).toHaveLength(0);
-
-      // The same blur without a press inside is leaving the form.
-      act(() => recipient.focus());
-      fireEvent.change(recipient, { target: { value: "Sister Jones 2" } });
-      act(() => recipient.blur());
-      expect(await screen.findByText(/to Sister Jones 2$/)).toBeVisible();
-      expect(posts(fetchStub, "deliver")).toHaveLength(1);
-    });
-  });
-
   describe("while the request runs", () => {
-    it("disables every field and says Saving… in a status that is always there", async () => {
+    it("disables the Record collection button", async () => {
       const user = userEvent.setup();
       renderCollect();
       const section = await screen.findByRole("region", {
         name: "Record collection",
       });
-      // Always rendered, empty while idle.
-      const status = within(section).getByRole("status");
-      expect(status).toBeEmptyDOMElement();
       const release = holdRequests("collect");
 
-      await chooseContents(user);
-      await user.type(screen.getByLabelText("Job number"), "JN-1{Enter}");
+      await fillCollection(user, { jobNumber: "JN-1", time: "14:30" });
+      await submitCollection(user);
 
-      expect(await within(section).findByText("Saving…")).toBeVisible();
-      expect(within(section).getByRole("status")).toBe(status);
-      expect(screen.getByLabelText("Job number")).toBeDisabled();
-      expect(screen.getByLabelText("Collection time")).toBeDisabled();
       expect(
-        within(section).getByRole("button", { name: "Change" }),
+        within(section).getByRole("button", { name: "Record collection" }),
       ).toBeDisabled();
 
       release();
       expect(await screen.findByText(/job JN-1$/)).toBeVisible();
     });
 
-    it("disables the delivery fields too", async () => {
+    it("disables the Record delivery button", async () => {
       const user = userEvent.setup();
       renderDeliver();
       const section = await screen.findByRole("region", {
@@ -2705,85 +2550,32 @@ describe("Record collection and delivery on submit", () => {
       });
       const release = holdRequests("deliver");
 
-      await user.type(
-        screen.getByLabelText("Recipient"),
-        "Sister Jones{Enter}",
-      );
+      await user.type(screen.getByLabelText("Recipient"), "Sister Jones");
+      await submitDelivery(user);
 
-      expect(await within(section).findByText("Saving…")).toBeVisible();
-      expect(screen.getByLabelText("Recipient")).toBeDisabled();
-      expect(screen.getByLabelText("Delivery time")).toBeDisabled();
       expect(
-        screen.getByRole("checkbox", { name: "No person or recipient" }),
+        within(section).getByRole("button", { name: "Record delivery" }),
       ).toBeDisabled();
 
       release();
       expect(await screen.findByText(/to Sister Jones$/)).toBeVisible();
     });
 
-    it("posts once for a double Enter, an Enter then a blur, and repeated selection", async () => {
-      const user = userEvent.setup();
-      const { fetchStub } = renderCollect();
-
-      await chooseContents(user);
-      const job = screen.getByLabelText("Job number");
-      await user.type(job, "JN-2");
-      act(() => {
-        fireEvent.keyDown(job, { key: "Enter" });
-        fireEvent.keyDown(job, { key: "Enter" });
-        fireEvent.blur(job);
-        fireEvent.keyDown(job, { key: "Enter" });
-      });
-
-      expect(await screen.findByText(/job JN-2$/)).toBeVisible();
-      expect(posts(fetchStub, "collect")).toHaveLength(1);
-    });
-
-    it("posts once for the delivery checkbox reported twice", async () => {
-      const { fetchStub } = renderDeliver();
-
-      const box = await screen.findByRole("checkbox", {
-        name: "No person or recipient",
-      });
-      act(() => {
-        fireEvent.click(box);
-        fireEvent.click(box);
-      });
-
-      expect(await screen.findByText(/, no recipient$/)).toBeVisible();
-      expect(posts(fetchStub, "deliver")).toHaveLength(1);
-    });
-
     it("posts once under StrictMode", async () => {
       const user = userEvent.setup();
       const { fetchStub } = renderCollect({ strictMode: true });
 
-      await chooseContents(user);
-      await user.type(screen.getByLabelText("Job number"), "JN-3{Enter}");
+      await fillCollection(user, { jobNumber: "JN-3" });
+      await submitCollection(user);
 
       expect(await screen.findByText(/job JN-3$/)).toBeVisible();
       await settle();
       expect(posts(fetchStub, "collect")).toHaveLength(1);
     });
-
-    it("ignores Enter while a key is held down", async () => {
-      const user = userEvent.setup();
-      const { fetchStub } = renderCollect();
-
-      await chooseContents(user);
-      const job = screen.getByLabelText("Job number");
-      await user.type(job, "JN-4");
-      fireEvent.keyDown(job, { key: "Enter", repeat: true });
-      fireEvent.keyDown(job, { key: "Enter", isComposing: true });
-      fireEvent.keyDown(job, { key: "Enter", keyCode: 229 });
-      await settle();
-
-      expect(posts(fetchStub, "collect")).toHaveLength(0);
-    });
   });
 
   describe("when the request fails", () => {
-    it("collection: keeps the values, shows the error under the form and retries on the next Enter", async () => {
+    it("collection: keeps the values, shows the error under the form and retries on the button", async () => {
       const user = userEvent.setup();
       const { fetchStub } = renderCollect({
         recordFailures: {
@@ -2800,9 +2592,8 @@ describe("Record collection and delivery on submit", () => {
         name: "Record collection",
       });
 
-      await chooseContents(user);
-      setTime("Collection time", "14:30");
-      await user.type(screen.getByLabelText("Job number"), "JN-5{Enter}");
+      await fillCollection(user, { jobNumber: "JN-5", time: "14:30" });
+      await submitCollection(user);
 
       const alert = await within(section).findByRole("alert");
       expect(alert).toHaveTextContent("That job number is already in use.");
@@ -2810,18 +2601,14 @@ describe("Record collection and delivery on submit", () => {
       expect(screen.getByLabelText("Job number")).toHaveValue("JN-5");
       expect(screen.getByLabelText("Collection time")).toHaveValue("14:30");
       expect(screen.getByLabelText("Job number")).toBeEnabled();
-      expect(screen.getByLabelText("Job number")).toHaveFocus();
-      expect(within(section).getByRole("status")).toBeEmptyDOMElement();
       expect(screen.getByText("Allocated")).toBeInTheDocument();
 
-      // Nothing retries by itself, not even on leaving the unchanged form.
+      // Leaving the form does not retry.
       await user.click(document.body);
       await settle();
       expect(posts(fetchStub, "collect")).toHaveLength(1);
 
-      // Enter tries again with the same values.
-      await user.click(screen.getByLabelText("Job number"));
-      await user.keyboard("{Enter}");
+      await submitCollection(user);
       expect(await screen.findByText(/job JN-5$/)).toBeVisible();
       expect(posts(fetchStub, "collect")).toHaveLength(2);
       expect(bodies(fetchStub, "collect")[1]).toEqual(
@@ -2829,29 +2616,7 @@ describe("Record collection and delivery on submit", () => {
       );
     });
 
-    it("collection: after a failure an edit and leaving the form retries once", async () => {
-      const user = userEvent.setup();
-      const { fetchStub } = renderCollect({
-        recordFailures: {
-          collect: [{ status: 422, message: "Bad job number." }],
-        },
-      });
-
-      await chooseContents(user);
-      await user.type(screen.getByLabelText("Job number"), "JN-6{Enter}");
-      expect(await screen.findByRole("alert")).toHaveTextContent(
-        "Bad job number.",
-      );
-
-      await user.type(screen.getByLabelText("Job number"), "7");
-      await user.click(document.body);
-
-      expect(await screen.findByText(/job JN-67$/)).toBeVisible();
-      expect(posts(fetchStub, "collect")).toHaveLength(2);
-      expect(bodies(fetchStub, "collect")[1].receiptNumber).toBe("JN-67");
-    });
-
-    it("delivery: keeps the values after a network error and retries on Enter", async () => {
+    it("delivery: keeps the values after a network error and retries on the button", async () => {
       const user = userEvent.setup();
       const { fetchStub } = renderDeliver({
         recordFailures: { deliver: ["network"] },
@@ -2860,23 +2625,21 @@ describe("Record collection and delivery on submit", () => {
         name: "Record delivery",
       });
 
-      await user.type(
-        screen.getByLabelText("Recipient"),
-        "Sister Jones{Enter}",
-      );
+      await user.type(screen.getByLabelText("Recipient"), "Sister Jones");
+      await submitDelivery(user);
 
       expect(await within(section).findByRole("alert")).toBeVisible();
       expect(screen.getByLabelText("Recipient")).toHaveValue("Sister Jones");
       expect(screen.getByLabelText("Recipient")).toBeEnabled();
       expect(posts(fetchStub, "deliver")).toHaveLength(1);
 
-      await user.keyboard("{Enter}");
+      await submitDelivery(user);
       expect(await screen.findByText(/to Sister Jones$/)).toBeVisible();
       expect(posts(fetchStub, "deliver")).toHaveLength(2);
       expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     });
 
-    it("delivery: a failed toggle keeps the box ticked and Enter retries", async () => {
+    it("delivery: a failed toggle keeps the box ticked and the button retries", async () => {
       const user = userEvent.setup();
       const { fetchStub } = renderDeliver({
         recordFailures: {
@@ -2888,6 +2651,7 @@ describe("Record collection and delivery on submit", () => {
         name: "No person or recipient",
       });
       await user.click(box);
+      await submitDelivery(user);
 
       expect(await screen.findByRole("alert")).toHaveTextContent(
         "Server error.",
@@ -2895,8 +2659,7 @@ describe("Record collection and delivery on submit", () => {
       expect(box).toBeChecked();
       expect(box).toBeEnabled();
 
-      box.focus();
-      await user.keyboard("{Enter}");
+      await submitDelivery(user);
       expect(await screen.findByText(/, no recipient$/)).toBeVisible();
       expect(posts(fetchStub, "deliver")).toHaveLength(2);
     });
@@ -2907,9 +2670,8 @@ describe("Record collection and delivery on submit", () => {
       const user = userEvent.setup();
       renderCollect();
 
-      await chooseContents(user);
-      setTime("Collection time", "14:30");
-      await user.type(screen.getByLabelText("Job number"), "JB-0042{Enter}");
+      await fillCollection(user, { jobNumber: "JB-0042", time: "14:30" });
+      await submitCollection(user);
 
       const line = await screen.findByText(
         "Collected 10 Mar, 14:30 · job JB-0042",
@@ -2921,7 +2683,6 @@ describe("Record collection and delivery on submit", () => {
       expect(
         screen.queryByRole("region", { name: "Record collection" }),
       ).not.toBeInTheDocument();
-      // The delivery form is the next step.
       expect(
         screen.getByRole("region", { name: "Record delivery" }),
       ).toBeInTheDocument();
@@ -2933,10 +2694,8 @@ describe("Record collection and delivery on submit", () => {
       await screen.findByLabelText("Delivery time");
 
       setTime("Delivery time", "15:10");
-      await user.type(
-        screen.getByLabelText("Recipient"),
-        "Sister Jones{Enter}",
-      );
+      await user.type(screen.getByLabelText("Recipient"), "Sister Jones");
+      await submitDelivery(user);
 
       const line = await screen.findByText(
         "Delivered 10 Mar, 15:10 to Sister Jones",
@@ -2966,8 +2725,8 @@ describe("Record collection and delivery on submit", () => {
         allowedActions: ["deliver", "cancel"],
       });
 
-      await chooseContents(user);
-      await user.type(screen.getByLabelText("Job number"), "JN-10{Enter}");
+      await fillCollection(user, { jobNumber: "JN-10" });
+      await submitCollection(user);
 
       expect(
         await screen.findByRole("region", { name: "Record delivery" }),
@@ -3001,10 +2760,8 @@ describe("Record collection and delivery on submit", () => {
         },
       });
 
-      await user.type(
-        screen.getByLabelText("Recipient"),
-        "Sister Jones{Enter}",
-      );
+      await user.type(screen.getByLabelText("Recipient"), "Sister Jones");
+      await submitDelivery(user);
 
       expect(
         await screen.findByText("Delivered 10 Mar, 15:00 to Matron"),
@@ -3023,8 +2780,8 @@ describe("Record collection and delivery on submit", () => {
       await screen.findByRole("region", { name: "Record collection" });
       const reads = serveJobAfterLoad(allocated.id, allocated);
 
-      await chooseContents(user);
-      await user.type(screen.getByLabelText("Job number"), "JN-11{Enter}");
+      await fillCollection(user, { jobNumber: "JN-11" });
+      await submitCollection(user);
 
       await waitFor(() => expect(reads).toHaveLength(1));
       expect(await screen.findAllByRole("alert")).toHaveLength(1);
@@ -3048,8 +2805,8 @@ describe("Record collection and delivery on submit", () => {
       await screen.findByRole("region", { name: "Record collection" });
       const reads = serveJobAfterLoad(allocated.id, allocated);
 
-      await chooseContents(user);
-      await user.type(screen.getByLabelText("Job number"), "JN-12{Enter}");
+      await fillCollection(user, { jobNumber: "JN-12" });
+      await submitCollection(user);
 
       expect(await screen.findByRole("alert")).toHaveTextContent("Bad.");
       await settle();
