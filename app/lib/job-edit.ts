@@ -1,20 +1,27 @@
 import type {
   DeliveryJob,
-  JobCollectionRecord,
   JobDeliveryRecord,
   JobEditFocus,
   JobLocation,
   JobMother,
   JobSender,
   JobType,
+  MilkUnit,
   UpdateJobPayload,
 } from "~/lib/jobs";
-import { fromDateTimeLocalValue, toDateTimeLocalValue } from "~/lib/jobs";
+import {
+  fromDateTimeLocalValue,
+  MAX_MILK_MILLILITRES,
+  milkAmountToMillilitres,
+  millilitresToMilkAmount,
+  toDateTimeLocalValue,
+} from "~/lib/jobs";
 
 /** Detached editor draft; nothing is written until Save. */
 export type JobEditDraft = {
   jobType: JobType;
-  milkLitres: string;
+  milkAmount: string;
+  milkUnit: MilkUnit;
   isBereavement: boolean;
   sender: JobSender;
   mother: JobMother;
@@ -61,10 +68,8 @@ export function draftFromJob(job: DeliveryJob): JobEditDraft {
 
   return {
     jobType,
-    milkLitres:
-      job.milkLitres === null || job.milkLitres === undefined
-        ? ""
-        : String(job.milkLitres),
+    milkAmount: millilitresToMilkAmount(job.milkMillilitres, "L"),
+    milkUnit: "L",
     isBereavement: job.isBereavement === true,
     sender: {
       name: job.sender.name,
@@ -140,23 +145,6 @@ function sameText(
   return (left ?? "").trim() === (right ?? "").trim();
 }
 
-function sameNumber(left: number | null | undefined, right: string): boolean {
-  if (right.trim() === "") {
-    return left === null || left === undefined;
-  }
-
-  const parsed = Number(right);
-  if (!Number.isFinite(parsed)) {
-    return false;
-  }
-
-  if (left === null || left === undefined) {
-    return false;
-  }
-
-  return Math.abs(left - parsed) < 0.00001;
-}
-
 function sameIsoLocal(iso: string | null | undefined, local: string): boolean {
   const next = local.trim() === "" ? null : fromDateTimeLocalValue(local);
   const previous = iso ?? null;
@@ -189,7 +177,8 @@ export function draftIsDirty(job: DeliveryJob, draft: JobEditDraft): boolean {
   }
 
   if (draft.jobType === "milk") {
-    if (!sameNumber(job.milkLitres, draft.milkLitres)) {
+    const draftMl = milkAmountToMillilitres(draft.milkAmount, draft.milkUnit);
+    if ((job.milkMillilitres ?? null) !== (draftMl ?? null)) {
       return true;
     }
     if ((job.isBereavement === true) !== draft.isBereavement) {
@@ -316,9 +305,19 @@ export function buildUpdatePayload(
   }
 
   if (draft.jobType === "milk") {
-    const litres = Number(draft.milkLitres);
-    if (!Number.isFinite(litres) || litres <= 0) {
-      errors.milkLitres = "Enter how many litres of milk are being moved.";
+    const millilitres = milkAmountToMillilitres(
+      draft.milkAmount,
+      draft.milkUnit,
+    );
+    if (millilitres === null || millilitres <= 0) {
+      errors.milkAmount = "Enter how much milk is being moved.";
+    } else if (
+      draft.milkUnit === "ml" &&
+      !Number.isInteger(Number(draft.milkAmount.trim()))
+    ) {
+      errors.milkAmount = "Millilitres must be a whole number";
+    } else if (millilitres > MAX_MILK_MILLILITRES) {
+      errors.milkAmount = `Quantity must be ${MAX_MILK_MILLILITRES} ml (100 L) or fewer`;
     }
     if (draft.mother.name.trim() === "" || draft.mother.phone.trim() === "") {
       errors.mother = "Enter the mother's name and telephone.";
@@ -382,8 +381,12 @@ export function buildUpdatePayload(
   }
 
   if (draft.jobType === "milk") {
-    if (!sameNumber(job.milkLitres, draft.milkLitres)) {
-      jobDetails.milkLitres = Number(draft.milkLitres);
+    const millilitres = milkAmountToMillilitres(
+      draft.milkAmount,
+      draft.milkUnit,
+    );
+    if (millilitres !== null && (job.milkMillilitres ?? null) !== millilitres) {
+      jobDetails.milkMillilitres = millilitres;
     }
     if ((job.isBereavement === true) !== draft.isBereavement) {
       jobDetails.isBereavement = draft.isBereavement;

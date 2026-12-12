@@ -1,10 +1,4 @@
-import {
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "~/lib/api-client";
@@ -864,7 +858,7 @@ describe("NewJobForm service areas from the places", () => {
     };
   }
 
-  async function revealServiceAreas(user: ReturnType<typeof userEvent.setup>) {
+  async function _revealServiceAreas(user: ReturnType<typeof userEvent.setup>) {
     const toggle = screen.queryByRole("button", {
       name: "Change service areas",
     });
@@ -1208,31 +1202,35 @@ describe("NewJobForm service areas from the places", () => {
       expect(
         screen.getByRole("radio", { name: /Milk collection|Milk/ }),
       ).not.toBeChecked();
-      expect(
-        screen.queryByLabelText(/Amount of milk|Litres/),
-      ).not.toBeInTheDocument();
+      expect(screen.queryByLabelText(/Amount of milk/)).not.toBeInTheDocument();
     });
 
-    it("reveals Litres when Milk is chosen and hides it again for Standard", async () => {
+    it("reveals amount + L/ml when Milk is chosen and hides it again for Standard", async () => {
       const user = userEvent.setup();
       renderDrawer();
 
       await user.click(
         screen.getByRole("radio", { name: /Milk collection|Milk/ }),
       );
-      const litres = screen.getByLabelText(/Amount of milk|Litres/);
-      expect(litres).toHaveAttribute("type", "number");
-      expect(litres).toHaveAttribute("step", "0.1");
+      const amount = screen.getByLabelText(/Amount of milk/);
+      expect(amount).toHaveAttribute("type", "number");
+      expect(amount).toHaveAttribute("step", "0.001");
+      expect(screen.getByRole("button", { name: "L" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      expect(screen.getByRole("button", { name: "ml" })).toHaveAttribute(
+        "aria-pressed",
+        "false",
+      );
 
       await user.click(
         screen.getByRole("radio", { name: /Standard job|Standard/ }),
       );
-      expect(
-        screen.queryByLabelText(/Amount of milk|Litres/),
-      ).not.toBeInTheDocument();
+      expect(screen.queryByLabelText(/Amount of milk/)).not.toBeInTheDocument();
     });
 
-    it("blocks submit for a milk job until litres are filled", async () => {
+    it("blocks submit for a milk job until amount is filled", async () => {
       const user = userEvent.setup();
       const createJob = renderDrawer();
 
@@ -1243,12 +1241,12 @@ describe("NewJobForm service areas from the places", () => {
       await user.click(screen.getByRole("button", { name: "Create job" }));
 
       expect(
-        (await screen.findAllByText("Enter how many litres of milk")).length,
+        (await screen.findAllByText("Enter how much milk")).length,
       ).toBeGreaterThanOrEqual(1);
       expect(createJob).not.toHaveBeenCalled();
     });
 
-    it("shows the litres error even when other fields are also missing", async () => {
+    it("shows the amount error even when other fields are also missing", async () => {
       const user = userEvent.setup();
       renderDrawer();
 
@@ -1260,14 +1258,14 @@ describe("NewJobForm service areas from the places", () => {
       expect(
         (await screen.findAllByText("Enter the caller's name")).length,
       ).toBeGreaterThanOrEqual(1);
-      expectErrorText("Enter how many litres of milk");
+      expectErrorText("Enter how much milk");
     });
 
     it.each([
-      ["0", "Litres must be a number greater than 0"],
-      ["-1", "Litres must be a number greater than 0"],
-      ["100.5", "Litres must be 100 or fewer"],
-      ["2.555", "Litres can have at most 2 decimal places"],
+      ["0", "Enter a quantity greater than 0"],
+      ["-1", "Enter a quantity greater than 0"],
+      ["100.5", "Quantity must be 100000 ml (100 L) or fewer"],
+      ["2.5555", "Litres can have at most 3 decimal places"],
     ])("rejects %s litres", async (value, message) => {
       const user = userEvent.setup();
       const createJob = renderDrawer();
@@ -1276,7 +1274,7 @@ describe("NewJobForm service areas from the places", () => {
       await user.click(
         screen.getByRole("radio", { name: /Milk collection|Milk/ }),
       );
-      await user.type(screen.getByLabelText(/Amount of milk|Litres/), value);
+      await user.type(screen.getByLabelText(/Amount of milk/), value);
       await fillMother(user);
       await user.click(screen.getByRole("button", { name: "Create job" }));
 
@@ -1286,7 +1284,7 @@ describe("NewJobForm service areas from the places", () => {
       expect(createJob).not.toHaveBeenCalled();
     });
 
-    it("submits a milk job with its litres as a number", async () => {
+    it("submits a milk job with litres converted to millilitres", async () => {
       const user = userEvent.setup();
       const createJob = renderDrawer();
 
@@ -1294,13 +1292,32 @@ describe("NewJobForm service areas from the places", () => {
       await user.click(
         screen.getByRole("radio", { name: /Milk collection|Milk/ }),
       );
-      await user.type(screen.getByLabelText(/Amount of milk|Litres/), "2.5");
+      await user.type(screen.getByLabelText(/Amount of milk/), "2.5");
       await fillMother(user);
       await user.click(screen.getByRole("button", { name: "Create job" }));
 
       await waitFor(() => expect(createJob).toHaveBeenCalledOnce());
       expect(createJob).toHaveBeenCalledWith(
-        expect.objectContaining({ jobType: "milk", milkLitres: 2.5 }),
+        expect.objectContaining({ jobType: "milk", milkMillilitres: 2500 }),
+      );
+    });
+
+    it("submits millilitres as an integer when ml is selected", async () => {
+      const user = userEvent.setup();
+      const createJob = renderDrawer();
+
+      await fillRequiredFields(user);
+      await user.click(
+        screen.getByRole("radio", { name: /Milk collection|Milk/ }),
+      );
+      await user.click(screen.getByRole("button", { name: "ml" }));
+      await user.type(screen.getByLabelText(/Amount of milk/), "175");
+      await fillMother(user);
+      await user.click(screen.getByRole("button", { name: "Create job" }));
+
+      await waitFor(() => expect(createJob).toHaveBeenCalledOnce());
+      expect(createJob).toHaveBeenCalledWith(
+        expect.objectContaining({ jobType: "milk", milkMillilitres: 175 }),
       );
     });
 
@@ -1312,7 +1329,7 @@ describe("NewJobForm service areas from the places", () => {
       await user.click(
         screen.getByRole("radio", { name: /Milk collection|Milk/ }),
       );
-      await user.type(screen.getByLabelText(/Amount of milk|Litres/), "2.5");
+      await user.type(screen.getByLabelText(/Amount of milk/), "2.5");
       await fillMother(user);
 
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -1340,7 +1357,7 @@ describe("NewJobForm service areas from the places", () => {
       await user.click(
         screen.getByRole("radio", { name: /Milk collection|Milk/ }),
       );
-      await user.type(screen.getByLabelText(/Amount of milk|Litres/), "3");
+      await user.type(screen.getByLabelText(/Amount of milk/), "3");
       await user.click(
         screen.getByRole("radio", { name: /Standard job|Standard/ }),
       );
@@ -1351,7 +1368,7 @@ describe("NewJobForm service areas from the places", () => {
         createJob.mock.calls as unknown as [CreateJobPayload][]
       )[0][0];
       expect(payload.jobType).toBe("standard");
-      expect(payload).not.toHaveProperty("milkLitres");
+      expect(payload).not.toHaveProperty("milkMillilitres");
       expect(payload).not.toHaveProperty("mother");
     });
 
@@ -1400,7 +1417,7 @@ describe("NewJobForm service areas from the places", () => {
       await user.click(
         screen.getByRole("radio", { name: /Milk collection|Milk/ }),
       );
-      await user.type(screen.getByLabelText(/Amount of milk|Litres/), "2.5");
+      await user.type(screen.getByLabelText(/Amount of milk/), "2.5");
       await user.click(screen.getByRole("button", { name: "Create job" }));
 
       expect(
@@ -1418,7 +1435,7 @@ describe("NewJobForm service areas from the places", () => {
       await user.click(
         screen.getByRole("radio", { name: /Milk collection|Milk/ }),
       );
-      await user.type(screen.getByLabelText(/Amount of milk|Litres/), "2.5");
+      await user.type(screen.getByLabelText(/Amount of milk/), "2.5");
       await user.type(screen.getByLabelText(/Mother's name/), "Megan Evans");
       await user.type(screen.getByLabelText(/Mother's phone/), "abc");
       await user.click(screen.getByRole("button", { name: "Create job" }));
@@ -1437,7 +1454,7 @@ describe("NewJobForm service areas from the places", () => {
       await user.click(
         screen.getByRole("radio", { name: /Milk collection|Milk/ }),
       );
-      await user.type(screen.getByLabelText(/Amount of milk|Litres/), "2.5");
+      await user.type(screen.getByLabelText(/Amount of milk/), "2.5");
       await fillMother(user, { secondary: "12345" });
       await user.click(screen.getByRole("button", { name: "Create job" }));
 
@@ -1455,7 +1472,7 @@ describe("NewJobForm service areas from the places", () => {
       await user.click(
         screen.getByRole("radio", { name: /Milk collection|Milk/ }),
       );
-      await user.type(screen.getByLabelText(/Amount of milk|Litres/), "2.5");
+      await user.type(screen.getByLabelText(/Amount of milk/), "2.5");
       await fillMother(user, { secondary: "029 2018 0000" });
       await user.click(screen.getByRole("button", { name: "Create job" }));
 
@@ -1478,7 +1495,7 @@ describe("NewJobForm service areas from the places", () => {
       await user.click(
         screen.getByRole("radio", { name: /Milk collection|Milk/ }),
       );
-      await user.type(screen.getByLabelText(/Amount of milk|Litres/), "2.5");
+      await user.type(screen.getByLabelText(/Amount of milk/), "2.5");
       await fillMother(user);
       await user.type(screen.getByLabelText(/Second phone/), "   ");
       await user.click(screen.getByRole("button", { name: "Create job" }));
@@ -1531,7 +1548,7 @@ describe("NewJobForm service areas from the places", () => {
       await user.click(
         screen.getByRole("radio", { name: /Milk collection|Milk/ }),
       );
-      await user.type(screen.getByLabelText(/Amount of milk|Litres/), "2.5");
+      await user.type(screen.getByLabelText(/Amount of milk/), "2.5");
       await fillMother(user);
       await user.click(screen.getByRole("button", { name: "Create job" }));
 
@@ -1546,13 +1563,17 @@ describe("NewJobForm service areas from the places", () => {
       ).toBeVisible();
     });
 
-    it("shows an API 422 for litres on the Litres field", async () => {
+    it("shows an API 422 for milk quantity on the amount field", async () => {
       const user = userEvent.setup();
       const createJob = renderDrawer(
         vi.fn(async () => {
           throw new ApiError(422, "Invalid", {
             body: {
-              errors: { milkLitres: ["Litres must not be more than 100."] },
+              errors: {
+                milkMillilitres: [
+                  "Quantity must be 100000 ml (100 L) or fewer.",
+                ],
+              },
             },
           });
         }),
@@ -1562,13 +1583,16 @@ describe("NewJobForm service areas from the places", () => {
       await user.click(
         screen.getByRole("radio", { name: /Milk collection|Milk/ }),
       );
-      await user.type(screen.getByLabelText(/Amount of milk|Litres/), "5");
+      await user.type(screen.getByLabelText(/Amount of milk/), "5");
       await fillMother(user);
       await user.click(screen.getByRole("button", { name: "Create job" }));
 
       expect(
-        (await screen.findAllByText("Litres must not be more than 100."))
-          .length,
+        (
+          await screen.findAllByText(
+            "Quantity must be 100000 ml (100 L) or fewer.",
+          )
+        ).length,
       ).toBeGreaterThanOrEqual(1);
       expect(createJob).toHaveBeenCalledOnce();
     });
@@ -1643,7 +1667,7 @@ describe("NewJobForm service areas from the places", () => {
       await user.click(
         screen.getByRole("radio", { name: /Milk collection|Milk/ }),
       );
-      await user.type(screen.getByLabelText(/Amount of milk|Litres/), "2.5");
+      await user.type(screen.getByLabelText(/Amount of milk/), "2.5");
       await fillMother(user);
       await user.click(screen.getByText("Bereavement"));
       await user.click(screen.getByRole("button", { name: "Create job" }));
@@ -1662,7 +1686,7 @@ describe("NewJobForm service areas from the places", () => {
       await user.click(
         screen.getByRole("radio", { name: /Milk collection|Milk/ }),
       );
-      await user.type(screen.getByLabelText(/Amount of milk|Litres/), "2.5");
+      await user.type(screen.getByLabelText(/Amount of milk/), "2.5");
       await fillMother(user);
       await user.click(screen.getByRole("button", { name: "Create job" }));
 
@@ -1742,7 +1766,7 @@ describe("NewJobForm service areas from the places", () => {
       await user.click(
         screen.getByRole("radio", { name: /Milk collection|Milk/ }),
       );
-      await user.type(screen.getByLabelText(/Amount of milk|Litres/), "2.5");
+      await user.type(screen.getByLabelText(/Amount of milk/), "2.5");
       await fillMother(user);
       await user.click(screen.getByRole("button", { name: "Create job" }));
 

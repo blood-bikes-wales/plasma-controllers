@@ -36,6 +36,9 @@ import {
   fetchJobById,
   isJobEditConflict,
   jobErrorMessage,
+  type MilkUnit,
+  milkAmountToMillilitres,
+  millilitresToMilkAmount,
   updateDeliveryJob,
 } from "~/lib/jobs";
 import { fetchServiceAreas, type ServiceAreaOption } from "~/lib/service-areas";
@@ -355,19 +358,63 @@ export default function JobEditPage() {
         {draft.jobType === "milk" ? (
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
-              <Label htmlFor="milk-litres" className={LABEL_CLASS}>
-                Milk litres
+              <Label htmlFor="milk-amount" className={LABEL_CLASS}>
+                Amount of milk
               </Label>
-              <Input
-                id="milk-litres"
-                className={INPUT_CLASS}
-                inputMode="decimal"
-                value={draft.milkLitres}
-                onChange={(event) =>
-                  patchDraft({ milkLitres: event.target.value })
-                }
-              />
-              <FieldError message={fieldErrors.milkLitres} />
+              <div className="flex flex-wrap items-center gap-3">
+                <Input
+                  id="milk-amount"
+                  className={INPUT_CLASS}
+                  type="number"
+                  inputMode={draft.milkUnit === "ml" ? "numeric" : "decimal"}
+                  step={draft.milkUnit === "ml" ? "1" : "0.001"}
+                  min="0"
+                  value={draft.milkAmount}
+                  onChange={(event) =>
+                    patchDraft({ milkAmount: event.target.value })
+                  }
+                  placeholder={
+                    draft.milkUnit === "ml" ? "e.g. 175" : "e.g. 2.5"
+                  }
+                />
+                <fieldset
+                  aria-label="Unit"
+                  className="m-0 flex shrink-0 overflow-hidden rounded-lg border border-bb-gray-300 p-0 dark:border-bb-gray-600"
+                >
+                  {(["L", "ml"] as const).map((option) => (
+                    <button
+                      key={option}
+                      type="button"
+                      aria-pressed={draft.milkUnit === option}
+                      onClick={() => {
+                        const nextUnit: MilkUnit = option;
+                        if (nextUnit === draft.milkUnit) {
+                          return;
+                        }
+                        const ml = milkAmountToMillilitres(
+                          draft.milkAmount,
+                          draft.milkUnit,
+                        );
+                        patchDraft({
+                          milkUnit: nextUnit,
+                          milkAmount:
+                            ml === null
+                              ? draft.milkAmount
+                              : millilitresToMilkAmount(ml, nextUnit),
+                        });
+                      }}
+                      className={
+                        draft.milkUnit === option
+                          ? "min-h-12 bg-bb-navy px-3 text-sm font-semibold text-white dark:bg-bb-navy-light"
+                          : "min-h-12 bg-bb-white px-3 text-sm font-semibold text-bb-gray-700 hover:bg-bb-gray-50 dark:bg-card dark:text-bb-gray-200 dark:hover:bg-muted/50"
+                      }
+                    >
+                      {option}
+                    </button>
+                  ))}
+                </fieldset>
+              </div>
+              <FieldError message={fieldErrors.milkAmount} />
             </div>
             <label className="flex min-h-11 items-end gap-3 pb-2 text-lg text-bb-gray-900 dark:text-bb-gray-100">
               <input

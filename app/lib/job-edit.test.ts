@@ -118,7 +118,7 @@ describe("job edit helpers", () => {
     const collected: DeliveryJob = {
       ...baseJob,
       jobType: "milk",
-      milkLitres: 2.5,
+      milkMillilitres: 2500,
       tagNumber: "TAG-OLD",
       mother: {
         name: "Megan Evans",

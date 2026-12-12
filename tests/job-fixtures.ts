@@ -296,8 +296,8 @@ function applyJobEdit(
     ...(typeof details.jobType === "string"
       ? { jobType: details.jobType }
       : {}),
-    ...(typeof details.milkLitres === "number"
-      ? { milkLitres: details.milkLitres }
+    ...(typeof details.milkMillilitres === "number"
+      ? { milkMillilitres: details.milkMillilitres }
       : {}),
     ...(typeof details.isBereavement === "boolean"
       ? { isBereavement: details.isBereavement }

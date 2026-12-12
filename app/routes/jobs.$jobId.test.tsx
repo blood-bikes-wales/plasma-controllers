@@ -185,7 +185,7 @@ describe("Job detail lifecycle", () => {
   it("shows the Milk label and litres on a milk job", async () => {
     const [first, ...rest] = mockActiveJobs;
     renderJobDetail({
-      active: [{ ...first, jobType: "milk", milkLitres: 2.5 }, ...rest],
+      active: [{ ...first, jobType: "milk", milkMillilitres: 2500 }, ...rest],
     });
 
     expect(
@@ -199,7 +199,7 @@ describe("Job detail lifecycle", () => {
     const [first, ...rest] = mockActiveJobs;
     renderJobDetail({
       roles: [Role.Rider],
-      active: [{ ...first, jobType: "milk", milkLitres: 2 }, ...rest],
+      active: [{ ...first, jobType: "milk", milkMillilitres: 2000 }, ...rest],
     });
 
     expect(
@@ -213,7 +213,12 @@ describe("Job detail lifecycle", () => {
     const [first, ...rest] = mockActiveJobs;
     renderJobDetail({
       active: [
-        { ...first, jobType: "milk", milkLitres: 2.5, isBereavement: true },
+        {
+          ...first,
+          jobType: "milk",
+          milkMillilitres: 2500,
+          isBereavement: true,
+        },
         ...rest,
       ],
     });
@@ -228,7 +233,12 @@ describe("Job detail lifecycle", () => {
     const [first, ...rest] = mockActiveJobs;
     renderJobDetail({
       active: [
-        { ...first, jobType: "milk", milkLitres: 2.5, isBereavement: false },
+        {
+          ...first,
+          jobType: "milk",
+          milkMillilitres: 2500,
+          isBereavement: false,
+        },
         ...rest,
       ],
     });
@@ -245,7 +255,12 @@ describe("Job detail lifecycle", () => {
     renderJobDetail({
       roles: [Role.Rider],
       active: [
-        { ...first, jobType: "milk", milkLitres: 2, isBereavement: true },
+        {
+          ...first,
+          jobType: "milk",
+          milkMillilitres: 2000,
+          isBereavement: true,
+        },
         ...rest,
       ],
     });
@@ -266,7 +281,7 @@ describe("Job detail lifecycle", () => {
     function milkJobWith(extra: Partial<DeliveryJob>): DeliveryJob[] {
       const [first, ...rest] = mockActiveJobs;
       return [
-        { ...first, jobType: "milk", milkLitres: 2.5, ...extra },
+        { ...first, jobType: "milk", milkMillilitres: 2500, ...extra },
         ...rest,
       ];
     }
@@ -1062,7 +1077,7 @@ describe("Record collection tag number for milk", () => {
     const milkAllocated: DeliveryJob = {
       ...allocated,
       jobType: "milk",
-      milkLitres: 2.5,
+      milkMillilitres: 2500,
       tagNumber: null,
     };
     const { fetchStub } = renderJobDetail({
@@ -1683,7 +1698,7 @@ describe("Job detail: call the mother and schedule a milk collection", () => {
   const unscheduledMilk: DeliveryJob = {
     ...base,
     jobType: "milk",
-    milkLitres: 2.5,
+    milkMillilitres: 2500,
     mother,
     needsMotherContact: true,
     scheduledCollectionAt: null,

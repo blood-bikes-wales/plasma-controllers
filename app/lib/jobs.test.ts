@@ -13,7 +13,7 @@ import {
   fetchJobs,
   formatEstimatedTime,
   formatJobCreatedAt,
-  formatMilkLitres,
+  formatMilkQuantity,
   formatRecordedAt,
   formatScheduledCollection,
   getJobDate,
@@ -25,6 +25,8 @@ import {
   jobCardRelevantTime,
   jobCardRiderSummary,
   jobErrorMessage,
+  milkAmountToMillilitres,
+  millilitresToMilkAmount,
   needsMotherContact,
   orderActiveJobsForBoard,
   scheduleJobCollection,
@@ -973,18 +975,34 @@ describe("scheduleJobCollection", () => {
   });
 });
 
-describe("formatMilkLitres", () => {
-  it("formats litres without trailing zeros", () => {
-    expect(formatMilkLitres(2.5)).toBe("2.5 L");
-    expect(formatMilkLitres(2)).toBe("2 L");
-    expect(formatMilkLitres(0.25)).toBe("0.25 L");
-    expect(formatMilkLitres(100)).toBe("100 L");
+describe("formatMilkQuantity", () => {
+  it("shows millilitres below 1 L and litres otherwise", () => {
+    expect(formatMilkQuantity(175)).toBe("175 ml");
+    expect(formatMilkQuantity(999)).toBe("999 ml");
+    expect(formatMilkQuantity(1000)).toBe("1 L");
+    expect(formatMilkQuantity(2500)).toBe("2.5 L");
+    expect(formatMilkQuantity(2000)).toBe("2 L");
+    expect(formatMilkQuantity(100_000)).toBe("100 L");
   });
 
   it("returns an empty string when there is no quantity", () => {
-    expect(formatMilkLitres(null)).toBe("");
-    expect(formatMilkLitres(undefined)).toBe("");
-    expect(formatMilkLitres(Number.NaN)).toBe("");
+    expect(formatMilkQuantity(null)).toBe("");
+    expect(formatMilkQuantity(undefined)).toBe("");
+    expect(formatMilkQuantity(Number.NaN)).toBe("");
+  });
+});
+
+describe("milk amount unit conversion", () => {
+  it("converts L and ml into integer millilitres", () => {
+    expect(milkAmountToMillilitres("2.5", "L")).toBe(2500);
+    expect(milkAmountToMillilitres("175", "ml")).toBe(175);
+    expect(milkAmountToMillilitres("", "L")).toBeNull();
+  });
+
+  it("hydrates an amount field from stored millilitres", () => {
+    expect(millilitresToMilkAmount(2500, "L")).toBe("2.5");
+    expect(millilitresToMilkAmount(175, "ml")).toBe("175");
+    expect(millilitresToMilkAmount(null, "L")).toBe("");
   });
 });
 

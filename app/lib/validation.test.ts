@@ -131,16 +131,16 @@ describe("ukPhoneSchema", () => {
 });
 
 describe("apiFieldErrors for job types", () => {
-  it("lands milkLitres and jobType errors on their own fields", () => {
+  it("lands milkMillilitres and jobType errors on their own fields", () => {
     expect(
       apiFieldErrors({
         errors: {
-          milkLitres: ["Enter how many litres of milk are being collected."],
+          milkMillilitres: ["Quantity must be 100000 ml (100 L) or fewer."],
           jobType: ["The selected job type is invalid."],
         },
       }),
     ).toEqual({
-      milkLitres: "Enter how many litres of milk are being collected.",
+      milkAmount: "Quantity must be 100000 ml (100 L) or fewer.",
       jobType: "The selected job type is invalid.",
     });
   });

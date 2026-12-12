@@ -158,20 +158,20 @@ describe("JobsPage", () => {
         { ...mockAuthUser, roles: [Role.Controller] },
         {
           active: [
-            { ...standard, jobType: "standard", milkLitres: null },
+            { ...standard, jobType: "standard", milkMillilitres: null },
             {
               ...other,
               id: "99999999-9999-9999-9999-999999999991",
               reference: "JB-2001",
               jobType: "milk",
-              milkLitres: 2.5,
+              milkMillilitres: 2500,
             },
             {
               ...other,
               id: "99999999-9999-9999-9999-999999999992",
               reference: "JB-2002",
               jobType: "milk",
-              milkLitres: 2,
+              milkMillilitres: 2000,
             },
           ],
         },
@@ -667,7 +667,7 @@ describe("JobsPage", () => {
               id: "99999999-9999-9999-9999-999999999991",
               reference: "JB-2001",
               jobType: "milk",
-              milkLitres: 2.5,
+              milkMillilitres: 2500,
               isBereavement: true,
             },
             {
@@ -675,7 +675,7 @@ describe("JobsPage", () => {
               id: "99999999-9999-9999-9999-999999999992",
               reference: "JB-2002",
               jobType: "milk",
-              milkLitres: 2,
+              milkMillilitres: 2000,
               isBereavement: false,
             },
           ],
@@ -708,7 +708,7 @@ describe("JobsPage", () => {
               id: "99999999-9999-9999-9999-999999999991",
               reference: "JB-2001",
               jobType: "milk",
-              milkLitres: 2.5,
+              milkMillilitres: 2500,
               mother: {
                 name: "Megan Evans",
                 phone: "07700 900101",
@@ -979,7 +979,7 @@ describe("JobsPage", () => {
             {
               ...first,
               jobType: "milk",
-              milkLitres: 2,
+              milkMillilitres: 2000,
               needsMotherContact: true,
               scheduledCollectionAt: null,
             },

@@ -113,7 +113,7 @@ describe("After creating a job", () => {
       ...mockActiveJobs[0],
       id: "77777777-7777-7777-7777-777777777777",
       jobType: "milk",
-      milkLitres: 2.5,
+      milkMillilitres: 2500,
       needsMotherContact: true,
     };
     const { router } = renderBoard();
@@ -198,7 +198,7 @@ describe("Creating a job scheduled for the future, with nobody on shift", () => 
     created.job = {
       ...futureJob,
       jobType: "milk",
-      milkLitres: 2.5,
+      milkMillilitres: 2500,
       needsMotherContact: false,
     };
     const { router, visited, fetchMock } = renderBoard();
