@@ -9,12 +9,20 @@ export type PlaceLocation = {
   longitude: number;
 };
 
+/** Another blood bike group named on a journey-end handoff. */
+export type BloodBikeGroupRef = {
+  id: string;
+  name: string;
+};
+
 /**
  * A stop on a job. `notes` belong to this job only (never to the shared place),
  * so they are kept off `PlaceLocation`, which feeds recent/most-used places.
+ * `bloodBikeGroup` is a request-end handoff fact, not part of the place.
  */
 export type JobLocation = PlaceLocation & {
   notes?: string | null;
+  bloodBikeGroup?: BloodBikeGroupRef | null;
 };
 
 export type JobSender = {
@@ -95,8 +103,14 @@ export type CreateJobPayload = {
   /** Only valid when `jobType` is "milk": the API rejects true on any other type. */
   isBereavement?: boolean;
   sender: JobSender;
-  collection: PlaceLocation & { notes?: string };
-  delivery: PlaceLocation & { notes?: string };
+  collection: PlaceLocation & {
+    notes?: string;
+    bloodBikeGroupId?: string | null;
+  };
+  delivery: PlaceLocation & {
+    notes?: string;
+    bloodBikeGroupId?: string | null;
+  };
   contents: string;
   serviceAreas: string[];
   estimatedCollectionAt?: string;
@@ -249,6 +263,8 @@ export type UpdateJobPayload = {
     latitude?: number;
     longitude?: number;
     notes?: string | null;
+    /** Active group uuid, or null to clear a handoff. */
+    bloodBikeGroupId?: string | null;
     estimatedCollectionAt?: string | null;
     collectionRecord?: {
       contentsConfirmed: boolean;
@@ -265,6 +281,8 @@ export type UpdateJobPayload = {
     latitude?: number;
     longitude?: number;
     notes?: string | null;
+    /** Active group uuid, or null to clear a handoff. */
+    bloodBikeGroupId?: string | null;
     estimatedDeliveryAt?: string | null;
     deliveryRecord?: {
       noRecipient: boolean;

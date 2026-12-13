@@ -14,6 +14,12 @@ import { Switch } from "~/components/ui/switch";
 import { Textarea } from "~/components/ui/textarea";
 import { ApiError } from "~/lib/api-client";
 import {
+  type BloodBikeGroupOption,
+  fetchBloodBikeGroups,
+  NO_BLOOD_BIKE_GROUPS_MESSAGE,
+  selectableBloodBikeGroups,
+} from "~/lib/blood-bike-groups";
+import {
   fetchJobContents,
   type JobContentOption,
   NO_JOB_CONTENTS_MESSAGE,
@@ -169,6 +175,8 @@ const newJobBaseSchema = z.object({
     }),
   collectionNotes: z.string().trim().max(NOTES_MAX, NOTES_TOO_LONG),
   deliveryNotes: z.string().trim().max(NOTES_MAX, NOTES_TOO_LONG),
+  collectionBloodBikeGroupId: z.string().nullable(),
+  deliveryBloodBikeGroupId: z.string().nullable(),
   estimatedCollection: estimatedTimeSchema,
   estimatedDelivery: estimatedTimeSchema,
   contents: z.string().trim().min(1, "Choose the contents"),
@@ -247,6 +255,8 @@ const EMPTY_FORM: NewJobFormState = {
   delivery: null,
   collectionNotes: "",
   deliveryNotes: "",
+  collectionBloodBikeGroupId: null,
+  deliveryBloodBikeGroupId: null,
   estimatedCollection: "",
   estimatedDelivery: "",
   contents: "",
@@ -614,12 +624,17 @@ function MotherContactSection({
   );
 }
 
-function withNotes(
+function withStop(
   location: PlaceLocation,
   notes: string,
+  bloodBikeGroupId: string | null,
 ): CreateJobPayload["collection"] {
   const trimmed = notes.trim();
-  return trimmed ? { ...location, notes: trimmed } : location;
+  return {
+    ...location,
+    ...(trimmed ? { notes: trimmed } : {}),
+    ...(bloodBikeGroupId ? { bloodBikeGroupId } : {}),
+  };
 }
 
 function payloadFromForm(
@@ -664,8 +679,16 @@ function payloadFromForm(
     // Sent on milk jobs only: the API rejects it on any other type.
     ...(form.jobType === "milk" ? { isBereavement: form.isBereavement } : {}),
     sender,
-    collection: withNotes(form.collection, form.collectionNotes),
-    delivery: withNotes(form.delivery, form.deliveryNotes),
+    collection: withStop(
+      form.collection,
+      form.collectionNotes,
+      form.collectionBloodBikeGroupId,
+    ),
+    delivery: withStop(
+      form.delivery,
+      form.deliveryNotes,
+      form.deliveryBloodBikeGroupId,
+    ),
     contents: form.contents,
     serviceAreas: form.serviceAreas,
     ...(estimatedCollectionAt ? { estimatedCollectionAt } : {}),
@@ -711,9 +734,11 @@ const FIELD_ORDER = [
   "motherPhone",
   "motherSecondaryPhone",
   "collectionNotes",
+  "collectionBloodBikeGroupId",
   "estimatedCollection",
   "delivery",
   "deliveryNotes",
+  "deliveryBloodBikeGroupId",
   "estimatedDelivery",
   "serviceAreas",
 ] as const;
@@ -731,9 +756,11 @@ const FIELD_TARGET_IDS: Record<string, string> = {
   motherPhone: "mother-phone",
   motherSecondaryPhone: "mother-phone-secondary",
   collectionNotes: "collection-notes",
+  collectionBloodBikeGroupId: "collection-blood-bike-group",
   estimatedCollection: "estimated-collection",
   delivery: "delivery-location",
   deliveryNotes: "delivery-notes",
+  deliveryBloodBikeGroupId: "delivery-blood-bike-group",
   estimatedDelivery: "estimated-delivery",
   serviceAreas: "service-areas",
 };
@@ -797,6 +824,8 @@ type NewJobFormProps = {
   serviceAreas?: ServiceAreaOption[];
   /** The contents a controller can choose from. Fetched from the API when omitted. */
   jobContents?: JobContentOption[];
+  /** Blood bike groups for optional handoffs. Fetched from the API when omitted. */
+  bloodBikeGroups?: BloodBikeGroupOption[];
   lookupPostcodeArea?: (postcode: string) => Promise<PostcodeAreaMatch | null>;
 };
 
@@ -1003,6 +1032,7 @@ export function NewJobForm({
   createJob = createDeliveryJob,
   serviceAreas: serviceAreasProp,
   jobContents: jobContentsProp,
+  bloodBikeGroups: bloodBikeGroupsProp,
   lookupPostcodeArea = defaultLookupPostcodeArea,
 }: NewJobFormProps) {
   const errorSummaryId = useId();
@@ -1019,6 +1049,15 @@ export function NewJobForm({
   );
   const [contentsError, setContentsError] = useState<string | undefined>();
   const [contentsReload, setContentsReload] = useState(0);
+  const [bloodBikeGroups, setBloodBikeGroups] = useState<
+    BloodBikeGroupOption[] | null
+  >(
+    bloodBikeGroupsProp ? selectableBloodBikeGroups(bloodBikeGroupsProp) : null,
+  );
+  const [bloodBikeGroupsError, setBloodBikeGroupsError] = useState<
+    string | undefined
+  >();
+  const [bloodBikeGroupsReload, setBloodBikeGroupsReload] = useState(0);
   const [autoPicks, setAutoPicks] = useState<AutoPicks>(NO_AUTO_PICKS);
   const [showCollectionEstimate, setShowCollectionEstimate] = useState(false);
   const [showDeliveryEstimate, setShowDeliveryEstimate] = useState(false);
@@ -1085,6 +1124,32 @@ export function NewJobForm({
       cancelled = true;
     };
   }, [jobContentsProp, contentsReload]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: bloodBikeGroupsReload only exists to re-run this fetch ("Try again").
+  useEffect(() => {
+    if (bloodBikeGroupsProp) {
+      setBloodBikeGroups(selectableBloodBikeGroups(bloodBikeGroupsProp));
+      return;
+    }
+
+    let cancelled = false;
+    setBloodBikeGroupsError(undefined);
+    void fetchBloodBikeGroups()
+      .then((entries) => {
+        if (!cancelled) {
+          setBloodBikeGroups(selectableBloodBikeGroups(entries));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setBloodBikeGroupsError("Unable to load blood bike groups.");
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [bloodBikeGroupsProp, bloodBikeGroupsReload]);
 
   useEffect(() => {
     if (errors.estimatedCollection) {
@@ -1578,6 +1643,51 @@ export function NewJobForm({
                 onChange={(value) => updateField("collectionNotes", value)}
                 error={errors.collectionNotes}
               />
+              <SearchableSelectField
+                id="collection-blood-bike-group"
+                label="Blood bike group (optional)"
+                hint="Only when collecting from another blood bike group."
+                value={form.collectionBloodBikeGroupId}
+                onChange={(value) =>
+                  updateField("collectionBloodBikeGroupId", value)
+                }
+                options={(bloodBikeGroups ?? []).map((entry) => ({
+                  value: entry.id,
+                  label: entry.name,
+                }))}
+                placeholder={
+                  bloodBikeGroups === null && !bloodBikeGroupsError
+                    ? "Loading…"
+                    : "No blood bike group"
+                }
+                changeLabel="Clear"
+                error={errors.collectionBloodBikeGroupId}
+                emptyMessage={
+                  bloodBikeGroups !== null && !bloodBikeGroupsError
+                    ? NO_BLOOD_BIKE_GROUPS_MESSAGE
+                    : undefined
+                }
+              />
+              {bloodBikeGroupsError ? (
+                <div className="flex flex-wrap items-center gap-3">
+                  <p
+                    role="alert"
+                    className="text-base font-medium text-bb-error"
+                  >
+                    {bloodBikeGroupsError}
+                  </p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-11 rounded-bb-button px-4"
+                    onClick={() =>
+                      setBloodBikeGroupsReload((count) => count + 1)
+                    }
+                  >
+                    Try again
+                  </Button>
+                </div>
+              ) : null}
               <div className="space-y-3">
                 <ExpandableToggle
                   expanded={showCollectionEstimate}
@@ -1620,6 +1730,31 @@ export function NewJobForm({
                 value={form.deliveryNotes}
                 onChange={(value) => updateField("deliveryNotes", value)}
                 error={errors.deliveryNotes}
+              />
+              <SearchableSelectField
+                id="delivery-blood-bike-group"
+                label="Blood bike group (optional)"
+                hint="Only when delivering to another blood bike group."
+                value={form.deliveryBloodBikeGroupId}
+                onChange={(value) =>
+                  updateField("deliveryBloodBikeGroupId", value)
+                }
+                options={(bloodBikeGroups ?? []).map((entry) => ({
+                  value: entry.id,
+                  label: entry.name,
+                }))}
+                placeholder={
+                  bloodBikeGroups === null && !bloodBikeGroupsError
+                    ? "Loading…"
+                    : "No blood bike group"
+                }
+                changeLabel="Clear"
+                error={errors.deliveryBloodBikeGroupId}
+                emptyMessage={
+                  bloodBikeGroups !== null && !bloodBikeGroupsError
+                    ? NO_BLOOD_BIKE_GROUPS_MESSAGE
+                    : undefined
+                }
               />
               <div className="space-y-3">
                 <ExpandableToggle

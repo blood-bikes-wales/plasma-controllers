@@ -22,6 +22,10 @@ const ALL_ROLES: readonly Role[] = [
 const MANAGE_BIKE_ROLES: readonly Role[] = [Role.Admin, Role.Trustee];
 const MANAGE_OPERATIONS_ROLES: readonly Role[] = [Role.Admin, Role.Trustee];
 const MANAGE_JOB_CONTENTS_ROLES: readonly Role[] = [Role.Admin, Role.Trustee];
+const MANAGE_BLOOD_BIKE_GROUPS_ROLES: readonly Role[] = [
+  Role.Admin,
+  Role.Trustee,
+];
 
 /**
  * Primary nav areas and which roles may see them.
@@ -45,6 +49,7 @@ export const OPERATIONS_CHILD_NAV: readonly ChildNavItem[] = [
   { to: "/operations/postcode-areas", label: "Postcode areas" },
   { to: "/operations/section-172", label: "Section 172" },
   { to: "/operations/job-contents", label: "Job contents" },
+  { to: "/operations/blood-bike-groups", label: "Blood bike groups" },
 ];
 
 const CREATE_JOB_ROLES: readonly Role[] = [Role.Admin, Role.Controller];
@@ -72,6 +77,15 @@ export function canManageJobContents(role: Role | null): boolean {
   }
 
   return MANAGE_JOB_CONTENTS_ROLES.includes(role);
+}
+
+/** Mirrors the API's `manage-blood-bike-groups` capability (trustee, admin implied). */
+export function canManageBloodBikeGroups(role: Role | null): boolean {
+  if (!role) {
+    return false;
+  }
+
+  return MANAGE_BLOOD_BIKE_GROUPS_ROLES.includes(role);
 }
 
 export function canManageJobs(role: Role | null): boolean {

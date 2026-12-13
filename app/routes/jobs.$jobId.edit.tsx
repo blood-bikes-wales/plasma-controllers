@@ -16,11 +16,18 @@ import {
 } from "react-router";
 import { FieldError } from "~/components/field-error";
 import { PlaceLocationField } from "~/components/place-location-field";
+import { SearchableSelectField } from "~/components/searchable-select-field";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import { Textarea } from "~/components/ui/textarea";
 import { useAuth } from "~/lib/auth";
+import {
+  type BloodBikeGroupOption,
+  fetchBloodBikeGroups,
+  NO_BLOOD_BIKE_GROUPS_MESSAGE,
+  selectableBloodBikeGroups,
+} from "~/lib/blood-bike-groups";
 import { canManageJobs } from "~/lib/capabilities";
 import { fetchJobContents } from "~/lib/job-contents";
 import {
@@ -32,6 +39,7 @@ import {
   parseJobEditFocus,
 } from "~/lib/job-edit";
 import {
+  type BloodBikeGroupRef,
   type DeliveryJob,
   fetchJobById,
   isJobEditConflict,
@@ -58,6 +66,62 @@ const LABEL_CLASS =
 
 const INPUT_CLASS = "min-h-12 text-lg";
 
+/**
+ * Picker for an optional journey-end handoff. Keeps a retired group that is
+ * already on the job selectable until the controller clears or replaces it.
+ */
+function BloodBikeGroupField({
+  id,
+  label,
+  hint,
+  value,
+  groups,
+  current,
+  error,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  hint: string;
+  value: string | null;
+  groups: BloodBikeGroupOption[];
+  current: BloodBikeGroupRef | null | undefined;
+  error?: string;
+  onChange: (next: BloodBikeGroupRef | null) => void;
+}) {
+  const options = [...groups];
+  if (current && !options.some((entry) => entry.id === current.id)) {
+    options.unshift({ id: current.id, name: current.name });
+  }
+
+  return (
+    <SearchableSelectField
+      id={id}
+      label={label}
+      hint={hint}
+      value={value}
+      onChange={(nextId) => {
+        if (!nextId) {
+          onChange(null);
+          return;
+        }
+        const match = options.find((entry) => entry.id === nextId);
+        onChange(match ? { id: match.id, name: match.name } : null);
+      }}
+      options={options.map((entry) => ({
+        value: entry.id,
+        label: entry.name,
+      }))}
+      placeholder="No blood bike group"
+      changeLabel="Clear"
+      error={error}
+      emptyMessage={
+        options.length === 0 ? NO_BLOOD_BIKE_GROUPS_MESSAGE : undefined
+      }
+    />
+  );
+}
+
 export default function JobEditPage() {
   const { jobId = "" } = useParams();
   const [searchParams] = useSearchParams();
@@ -70,6 +134,9 @@ export default function JobEditPage() {
   const [draft, setDraft] = useState<JobEditDraft | null>(null);
   const [serviceAreas, setServiceAreas] = useState<ServiceAreaOption[]>([]);
   const [contentsOptions, setContentsOptions] = useState<string[]>([]);
+  const [bloodBikeGroups, setBloodBikeGroups] = useState<
+    BloodBikeGroupOption[]
+  >([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -83,15 +150,17 @@ export default function JobEditPage() {
   const deliveryId = useId();
 
   const load = useCallback(async () => {
-    const [nextJob, areas, contents] = await Promise.all([
+    const [nextJob, areas, contents, groups] = await Promise.all([
       fetchJobById(jobId),
       fetchServiceAreas(),
       fetchJobContents(),
+      fetchBloodBikeGroups(),
     ]);
     setJob(nextJob);
     setDraft(nextJob ? draftFromJob(nextJob) : null);
     setServiceAreas(areas);
     setContentsOptions(contents.map((entry) => entry.name));
+    setBloodBikeGroups(selectableBloodBikeGroups(groups));
   }, [jobId]);
 
   useEffect(() => {
@@ -635,6 +704,7 @@ export default function JobEditPage() {
               collection: {
                 ...value,
                 notes: draft.collection.notes,
+                bloodBikeGroup: draft.collection.bloodBikeGroup,
               },
             });
           }}
@@ -658,6 +728,23 @@ export default function JobEditPage() {
             }
           />
         </div>
+        <BloodBikeGroupField
+          id="edit-collection-blood-bike-group"
+          label="Blood bike group (optional)"
+          hint="Only when collecting from another blood bike group."
+          value={draft.collection.bloodBikeGroup?.id ?? null}
+          groups={bloodBikeGroups}
+          current={draft.collection.bloodBikeGroup}
+          error={fieldErrors.collectionBloodBikeGroupId}
+          onChange={(next) =>
+            patchDraft({
+              collection: {
+                ...draft.collection,
+                bloodBikeGroup: next,
+              },
+            })
+          }
+        />
         <div className="space-y-2">
           <Label htmlFor="estimated-collection" className={LABEL_CLASS}>
             Estimated collection
@@ -778,6 +865,7 @@ export default function JobEditPage() {
               delivery: {
                 ...value,
                 notes: draft.delivery.notes,
+                bloodBikeGroup: draft.delivery.bloodBikeGroup,
               },
             });
           }}
@@ -801,6 +889,23 @@ export default function JobEditPage() {
             }
           />
         </div>
+        <BloodBikeGroupField
+          id="edit-delivery-blood-bike-group"
+          label="Blood bike group (optional)"
+          hint="Only when delivering to another blood bike group."
+          value={draft.delivery.bloodBikeGroup?.id ?? null}
+          groups={bloodBikeGroups}
+          current={draft.delivery.bloodBikeGroup}
+          error={fieldErrors.deliveryBloodBikeGroupId}
+          onChange={(next) =>
+            patchDraft({
+              delivery: {
+                ...draft.delivery,
+                bloodBikeGroup: next,
+              },
+            })
+          }
+        />
         <div className="space-y-2">
           <Label htmlFor="estimated-delivery" className={LABEL_CLASS}>
             Estimated delivery

@@ -307,6 +307,22 @@ describe("routes", () => {
     ).toHaveAttribute("href", "/operations/job-contents");
   });
 
+  it("lists the blood bike groups link in the Operations header for trustees", async () => {
+    vi.stubGlobal(
+      "fetch",
+      stubAuthenticatedFetch({ ...mockAuthUser, roles: [Role.Trustee] }),
+    );
+
+    renderWithRouter(appRoutes, "/operations/section-172", {
+      authenticated: true,
+      user: { ...mockAuthUser, roles: [Role.Trustee] },
+    });
+
+    expect(
+      await screen.findByRole("link", { name: "Blood bike groups" }),
+    ).toHaveAttribute("href", "/operations/blood-bike-groups");
+  });
+
   it("renders the job contents page for trustees", async () => {
     vi.stubGlobal(
       "fetch",
@@ -324,6 +340,23 @@ describe("routes", () => {
     expect(screen.getByLabelText("New contents")).toBeInTheDocument();
   });
 
+  it("renders the blood bike groups page for trustees", async () => {
+    vi.stubGlobal(
+      "fetch",
+      stubAuthenticatedFetch({ ...mockAuthUser, roles: [Role.Trustee] }),
+    );
+
+    renderWithRouter(appRoutes, "/operations/blood-bike-groups", {
+      authenticated: true,
+      user: { ...mockAuthUser, roles: [Role.Trustee] },
+    });
+
+    expect(
+      await screen.findByRole("heading", { name: "Blood bike groups" }),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("New blood bike group")).toBeInTheDocument();
+  });
+
   it("redirects controllers away from the job contents page", async () => {
     vi.stubGlobal("fetch", stubAuthenticatedFetch(mockAuthUser));
 
@@ -337,6 +370,26 @@ describe("routes", () => {
     });
     expect(
       screen.queryByRole("heading", { name: "Job contents" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("redirects controllers away from the blood bike groups page", async () => {
+    vi.stubGlobal("fetch", stubAuthenticatedFetch(mockAuthUser));
+
+    const { router } = renderWithRouter(
+      appRoutes,
+      "/operations/blood-bike-groups",
+      {
+        authenticated: true,
+        user: mockAuthUser,
+      },
+    );
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/jobs");
+    });
+    expect(
+      screen.queryByRole("heading", { name: "Blood bike groups" }),
     ).not.toBeInTheDocument();
   });
 
