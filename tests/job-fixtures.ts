@@ -543,6 +543,15 @@ export function stubJobsFetch(
       });
     }
 
+    if (url.includes("/blood-bike-groups")) {
+      return jsonResponse({
+        data: [
+          { id: "group-1", name: "Freewheelers" },
+          { id: "group-2", name: "Northumbria" },
+        ],
+      });
+    }
+
     const scheduleMatch = url.match(/\/jobs\/([^/]+)\/schedule$/);
     if (method === "POST" && scheduleMatch) {
       const jobId = decodeURIComponent(scheduleMatch[1]);

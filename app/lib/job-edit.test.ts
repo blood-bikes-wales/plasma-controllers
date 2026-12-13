@@ -79,6 +79,38 @@ describe("job edit helpers", () => {
     });
   });
 
+  it("sets and clears blood bike group handoffs independently of place", () => {
+    const withGroup: DeliveryJob = {
+      ...baseJob,
+      collection: {
+        ...baseJob.collection,
+        bloodBikeGroup: { id: "group-1", name: "Freewheelers" },
+      },
+    };
+    const draft = draftFromJob(withGroup);
+    expect(draft.collection.bloodBikeGroup).toEqual({
+      id: "group-1",
+      name: "Freewheelers",
+    });
+    expect(draftIsDirty(withGroup, draft)).toBe(false);
+
+    draft.collection = {
+      ...draft.collection,
+      bloodBikeGroup: { id: "group-2", name: "Northumbria" },
+    };
+    expect(draftIsDirty(withGroup, draft)).toBe(true);
+    expect(buildUpdatePayload(withGroup, draft).payload).toEqual({
+      revision: "rev-1",
+      collection: { bloodBikeGroupId: "group-2" },
+    });
+
+    draft.collection = { ...draft.collection, bloodBikeGroup: null };
+    expect(buildUpdatePayload(withGroup, draft).payload).toEqual({
+      revision: "rev-1",
+      collection: { bloodBikeGroupId: null },
+    });
+  });
+
   it("requires a correction reason when a recorded value changes", () => {
     const collected: DeliveryJob = {
       ...baseJob,

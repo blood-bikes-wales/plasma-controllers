@@ -50,6 +50,14 @@ export function stubAuthenticatedFetch(user: AuthUser = mockAuthUser) {
         ],
       });
     }
+    if (url.includes("/blood-bike-groups")) {
+      return jsonResponse({
+        data: [
+          { id: "group-1", name: "Freewheelers" },
+          { id: "group-2", name: "Northumbria" },
+        ],
+      });
+    }
     if (url.includes("/bikes")) {
       return jsonResponse({ data: [] });
     }

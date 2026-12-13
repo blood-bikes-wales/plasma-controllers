@@ -1403,6 +1403,29 @@ describe("Job detail location notes", () => {
     expect(screen.queryByText("reception outside")).not.toBeInTheDocument();
   });
 
+  it("shows blood bike group handovers on the journey", async () => {
+    renderJobDetail({
+      active: [
+        {
+          ...baseJob,
+          collection: {
+            ...baseJob.collection,
+            bloodBikeGroup: { id: "group-1", name: "Freewheelers" },
+          },
+          delivery: {
+            ...baseJob.delivery,
+            bloodBikeGroup: { id: "group-2", name: "Northumbria" },
+          },
+        },
+      ],
+    });
+
+    expect(
+      await screen.findByText("Handover with Freewheelers"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Handover with Northumbria")).toBeInTheDocument();
+  });
+
   it("hides the note lines when the notes are null or absent", async () => {
     renderJobDetail({
       active: [

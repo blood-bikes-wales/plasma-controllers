@@ -113,10 +113,13 @@ function matchesSearch(query: string, job: DeliveryJob) {
 function JobStop({
   label,
   address,
+  detail,
   reserveLines,
 }: {
   label: string;
   address: string;
+  /** Optional secondary line (e.g. blood bike group handoff). */
+  detail?: string | null;
   /** Keep card rows aligned when addresses wrap to different lengths. */
   reserveLines?: number;
 }) {
@@ -132,6 +135,7 @@ function JobStop({
       >
         {address}
       </p>
+      {detail ? <p className="text-base text-bb-gray-600">{detail}</p> : null}
     </div>
   );
 }
@@ -223,11 +227,21 @@ function JobSummaryBody({
         <JobStop
           label="Collect from"
           address={collectionAddress}
+          detail={
+            job.collection.bloodBikeGroup?.name
+              ? `Handover with ${job.collection.bloodBikeGroup.name}`
+              : null
+          }
           reserveLines={isCards ? 3 : undefined}
         />
         <JobStop
           label="Deliver to"
           address={deliveryAddress}
+          detail={
+            job.delivery.bloodBikeGroup?.name
+              ? `Handover with ${job.delivery.bloodBikeGroup.name}`
+              : null
+          }
           reserveLines={isCards ? 3 : undefined}
         />
         {!isCards ? (

@@ -37,4 +37,35 @@ describe("JobEditHistory", () => {
       screen.getByText(/Blood samples → Medical samples/),
     ).toBeInTheDocument();
   });
+
+  it("labels blood bike group handoff fields", () => {
+    render(
+      <JobEditHistory
+        edits={[
+          {
+            ...sampleEdit,
+            changes: [
+              {
+                field: "collection.bloodBikeGroup",
+                previous: null,
+                next: { id: "g1", name: "Freewheelers" },
+              },
+              {
+                field: "delivery.bloodBikeGroup",
+                previous: { id: "g2", name: "Northumbria" },
+                next: null,
+              },
+            ],
+          },
+        ]}
+      />,
+    );
+
+    expect(
+      screen.getByText(/Collection blood bike group:/),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/— → Freewheelers/)).toBeInTheDocument();
+    expect(screen.getByText(/Delivery blood bike group:/)).toBeInTheDocument();
+    expect(screen.getByText(/Northumbria → —/)).toBeInTheDocument();
+  });
 });

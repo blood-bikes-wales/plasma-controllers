@@ -882,6 +882,36 @@ describe("JobsPage", () => {
     expect(card.queryByText(/Estimated delivery/)).not.toBeInTheDocument();
   });
 
+  it("shows blood bike group handovers on list cards", async () => {
+    const [first, ...rest] = mockActiveJobs;
+    renderJobsPage("/jobs", {
+      fetchImpl: stubJobsFetch(
+        { ...mockAuthUser, roles: [Role.Controller] },
+        {
+          active: [
+            {
+              ...first,
+              collection: {
+                ...first.collection,
+                bloodBikeGroup: { id: "group-1", name: "Freewheelers" },
+              },
+              delivery: {
+                ...first.delivery,
+                bloodBikeGroup: { id: "group-2", name: "Northumbria" },
+              },
+            },
+            ...rest,
+          ],
+        },
+      ),
+    });
+    await waitForJobsLoaded();
+
+    const card = within(jobCard(/JB-1042/i));
+    expect(card.getByText("Handover with Freewheelers")).toBeInTheDocument();
+    expect(card.getByText("Handover with Northumbria")).toBeInTheDocument();
+  });
+
   it("shows no estimate lines when a job has none", async () => {
     renderJobsPage();
     await waitForJobsLoaded();

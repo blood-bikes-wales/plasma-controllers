@@ -23,6 +23,10 @@ function formatValue(value: unknown): string {
   }
 
   if (typeof value === "object") {
+    const record = value as Record<string, unknown>;
+    if (typeof record.name === "string" && record.name.trim() !== "") {
+      return record.name;
+    }
     try {
       return JSON.stringify(value);
     } catch {
@@ -49,9 +53,11 @@ function fieldLabel(field: string): string {
     scheduledCollectionAt: "Arranged collection",
     "collection.location": "Collection location",
     "collection.notes": "Collection instructions",
+    "collection.bloodBikeGroup": "Collection blood bike group",
     estimatedCollectionAt: "Estimated collection",
     "delivery.location": "Delivery location",
     "delivery.notes": "Delivery instructions",
+    "delivery.bloodBikeGroup": "Delivery blood bike group",
     estimatedDeliveryAt: "Estimated delivery",
     "collectionRecord.contentsConfirmed": "Contents confirmed",
     "collectionRecord.receiptNumber": "Job receipt number",

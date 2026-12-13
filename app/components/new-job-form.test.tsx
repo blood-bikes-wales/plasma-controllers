@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "~/lib/api-client";
+import { fetchBloodBikeGroups } from "~/lib/blood-bike-groups";
 import { fetchJobContents } from "~/lib/job-contents";
 import type { CreateJobPayload, DeliveryJob, PlaceLocation } from "~/lib/jobs";
 import type { PlacesLookup } from "~/lib/places";
@@ -19,6 +20,16 @@ vi.mock("~/lib/job-contents", async (importOriginal) => ({
   ...(await importOriginal<typeof import("~/lib/job-contents")>()),
   fetchJobContents: vi.fn(),
 }));
+
+vi.mock("~/lib/blood-bike-groups", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("~/lib/blood-bike-groups")>()),
+  fetchBloodBikeGroups: vi.fn().mockResolvedValue([]),
+}));
+
+const mockBloodBikeGroups = [
+  { id: "group-1", name: "Freewheelers" },
+  { id: "group-2", name: "Northumbria" },
+];
 
 const COLLECTION: PlaceLocation = {
   placeId: "ChIJ-collection",
@@ -285,6 +296,7 @@ describe("NewJobForm", () => {
       <NewJobForm
         serviceAreas={mockServiceAreas}
         jobContents={mockJobContents}
+        bloodBikeGroups={mockBloodBikeGroups}
         onCancel={() => {}}
         onCreated={onCreated}
         placesLookup={stubLookup()}
@@ -314,6 +326,51 @@ describe("NewJobForm", () => {
     expect(recentLocations()).toEqual(
       expect.arrayContaining([COLLECTION, DELIVERY]),
     );
+  });
+
+  it("sends optional blood bike group handoffs on collection and delivery", async () => {
+    const user = userEvent.setup();
+    const createJob = vi.fn(async (_payload: CreateJobPayload) => CREATED_JOB);
+
+    render(
+      <NewJobForm
+        serviceAreas={mockServiceAreas}
+        jobContents={mockJobContents}
+        bloodBikeGroups={mockBloodBikeGroups}
+        onCancel={() => {}}
+        placesLookup={stubLookup()}
+        createJob={createJob}
+      />,
+    );
+
+    await fillRequiredFields(user);
+
+    const collectionGroupFields = screen.getAllByLabelText(
+      "Blood bike group (optional)",
+    );
+    await user.click(collectionGroupFields[0]);
+    await user.click(
+      await screen.findByRole("option", { name: "Freewheelers" }),
+    );
+    await user.click(collectionGroupFields[1]);
+    await user.click(
+      await screen.findByRole("option", { name: "Northumbria" }),
+    );
+
+    await user.click(screen.getByRole("button", { name: "Create job" }));
+
+    await waitFor(() => {
+      expect(createJob).toHaveBeenCalledTimes(1);
+    });
+    const [payload] = createJob.mock.calls[0];
+    expect(payload.collection).toEqual({
+      ...COLLECTION,
+      bloodBikeGroupId: "group-1",
+    });
+    expect(payload.delivery).toEqual({
+      ...DELIVERY,
+      bloodBikeGroupId: "group-2",
+    });
   });
 
   it("does not ask for or send a rider, shift or allocation when creating a job", async () => {
@@ -2028,6 +2085,7 @@ describe("NewJobForm contents", () => {
     render(
       <NewJobForm
         serviceAreas={mockServiceAreas}
+        bloodBikeGroups={mockBloodBikeGroups}
         onCancel={() => {}}
         placesLookup={stubLookup()}
       />,

@@ -180,6 +180,7 @@ function EditLink({ to, children }: { to: string; children: string }) {
 function PlaceBlock({ location }: { location: DeliveryJob["collection"] }) {
   const title = placeTitle(location.address);
   const subtitle = placeSubtitle(location.address, location.postcode);
+  const groupName = location.bloodBikeGroup?.name?.trim() || null;
 
   return (
     <div className="space-y-1">
@@ -189,6 +190,11 @@ function PlaceBlock({ location }: { location: DeliveryJob["collection"] }) {
       {subtitle ? (
         <p className="text-base text-bb-gray-600 dark:text-bb-gray-300">
           {subtitle}
+        </p>
+      ) : null}
+      {groupName ? (
+        <p className="text-base text-bb-gray-600 dark:text-bb-gray-300">
+          Handover with {groupName}
         </p>
       ) : null}
     </div>

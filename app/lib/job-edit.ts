@@ -91,6 +91,7 @@ export function draftFromJob(job: DeliveryJob): JobEditDraft {
       latitude: job.collection.latitude,
       longitude: job.collection.longitude,
       notes: job.collection.notes ?? null,
+      bloodBikeGroup: job.collection.bloodBikeGroup ?? null,
     },
     estimatedCollectionAt: toDateTimeLocalValue(job.estimatedCollectionAt),
     delivery: {
@@ -100,6 +101,7 @@ export function draftFromJob(job: DeliveryJob): JobEditDraft {
       latitude: job.delivery.latitude,
       longitude: job.delivery.longitude,
       notes: job.delivery.notes ?? null,
+      bloodBikeGroup: job.delivery.bloodBikeGroup ?? null,
     },
     estimatedDeliveryAt: toDateTimeLocalValue(job.estimatedDeliveryAt),
     collectionRecord: draftCollectionRecord(job),
@@ -170,6 +172,13 @@ function sameLocation(job: JobLocation, draft: JobLocation): boolean {
   );
 }
 
+function sameBloodBikeGroup(
+  left: JobLocation["bloodBikeGroup"],
+  right: JobLocation["bloodBikeGroup"],
+): boolean {
+  return (left?.id ?? null) === (right?.id ?? null);
+}
+
 export function draftIsDirty(job: DeliveryJob, draft: JobEditDraft): boolean {
   const jobType: JobType = job.jobType === "milk" ? "milk" : "standard";
   if (draft.jobType !== jobType) {
@@ -219,11 +228,29 @@ export function draftIsDirty(job: DeliveryJob, draft: JobEditDraft): boolean {
     return true;
   }
 
+  if (
+    !sameBloodBikeGroup(
+      job.collection.bloodBikeGroup,
+      draft.collection.bloodBikeGroup,
+    )
+  ) {
+    return true;
+  }
+
   if (!sameIsoLocal(job.estimatedCollectionAt, draft.estimatedCollectionAt)) {
     return true;
   }
 
   if (!sameLocation(job.delivery, draft.delivery)) {
+    return true;
+  }
+
+  if (
+    !sameBloodBikeGroup(
+      job.delivery.bloodBikeGroup,
+      draft.delivery.bloodBikeGroup,
+    )
+  ) {
     return true;
   }
 
@@ -451,6 +478,15 @@ export function buildUpdatePayload(
     collection.notes = draft.collection.notes?.trim() || null;
   }
 
+  if (
+    !sameBloodBikeGroup(
+      job.collection.bloodBikeGroup,
+      draft.collection.bloodBikeGroup,
+    )
+  ) {
+    collection.bloodBikeGroupId = draft.collection.bloodBikeGroup?.id ?? null;
+  }
+
   if (!sameIsoLocal(job.estimatedCollectionAt, draft.estimatedCollectionAt)) {
     collection.estimatedCollectionAt =
       draft.estimatedCollectionAt.trim() === ""
@@ -495,6 +531,15 @@ export function buildUpdatePayload(
 
   if (!sameText(job.delivery.notes, draft.delivery.notes)) {
     delivery.notes = draft.delivery.notes?.trim() || null;
+  }
+
+  if (
+    !sameBloodBikeGroup(
+      job.delivery.bloodBikeGroup,
+      draft.delivery.bloodBikeGroup,
+    )
+  ) {
+    delivery.bloodBikeGroupId = draft.delivery.bloodBikeGroup?.id ?? null;
   }
 
   if (!sameIsoLocal(job.estimatedDeliveryAt, draft.estimatedDeliveryAt)) {

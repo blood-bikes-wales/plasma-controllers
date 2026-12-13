@@ -65,6 +65,9 @@ describe("apiFieldErrors", () => {
           "collection.placeId": [
             "Collection location must include a Google Place ID.",
           ],
+          "collection.bloodBikeGroupId": [
+            "Choose a blood bike group from the list.",
+          ],
           "delivery.address": ["Delivery location must include an address."],
           contents: ["Describe the item or contents"],
           "serviceAreas.0": ["Choose at least one service area"],
@@ -75,6 +78,7 @@ describe("apiFieldErrors", () => {
       senderPhone: "Enter a contact number",
       senderOrganisation: "Organisation is too long.",
       collection: "Collection location must include a Google Place ID.",
+      collectionBloodBikeGroupId: "Choose a blood bike group from the list.",
       delivery: "Delivery location must include an address.",
       contents: "Describe the item or contents",
       serviceAreas: "Choose at least one service area",
