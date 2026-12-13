@@ -34,7 +34,11 @@ import {
   jobErrorMessage,
 } from "~/lib/jobs";
 import { addressWithPostcode } from "~/lib/postcode";
-import type { JobListLayout, JobListSort } from "~/lib/user-settings";
+import type {
+  JobListLayout,
+  JobListSort,
+  JobListSortDirection,
+} from "~/lib/user-settings";
 import { cn } from "~/lib/utils";
 
 import type { Route } from "./+types/jobs";
@@ -445,6 +449,7 @@ export default function JobsPage() {
     user,
     setShowCompletedJobs,
     setJobListSort,
+    setJobListSortDirection,
     setJobListLayout,
   } = useAuth();
   const canCreate = canCreateJobs(activeRole);
@@ -462,6 +467,8 @@ export default function JobsPage() {
   const [pendingShowAll, setPendingShowAll] = useState<boolean | null>(null);
   const [pendingJobListSort, setPendingJobListSort] =
     useState<JobListSort | null>(null);
+  const [pendingJobListSortDirection, setPendingJobListSortDirection] =
+    useState<JobListSortDirection | null>(null);
   const [pendingJobListLayout, setPendingJobListLayout] =
     useState<JobListLayout | null>(null);
   const [settingError, setSettingError] = useState<string | null>(null);
@@ -472,6 +479,10 @@ export default function JobsPage() {
     pendingShowAll ?? user?.settings.showCompletedJobs ?? false;
   const jobListSort =
     pendingJobListSort ?? user?.settings.jobListSort ?? "createdAt";
+  const jobListSortDirection =
+    pendingJobListSortDirection ??
+    user?.settings.jobListSortDirection ??
+    "newest";
   const jobListLayout =
     pendingJobListLayout ?? user?.settings.jobListLayout ?? "list";
 
@@ -573,6 +584,38 @@ export default function JobsPage() {
       );
     } finally {
       setPendingJobListSort(null);
+    }
+  }
+
+  async function handleJobListSortDirectionChange(next: JobListSortDirection) {
+    if (next === jobListSortDirection) {
+      return;
+    }
+
+    setSettingError(null);
+    setPendingJobListSortDirection(next);
+    try {
+      await setJobListSortDirection(next);
+    } catch (caught: unknown) {
+      setSettingError(jobErrorMessage(caught, "Unable to save this setting."));
+      setPendingJobListSortDirection(null);
+      return;
+    }
+
+    try {
+      // Ordering is applied by the API from the saved setting.
+      const [nextActive, nextCompleted] = await Promise.all([
+        fetchJobs("active"),
+        fetchJobs("completed"),
+      ]);
+      setActiveJobs(nextActive);
+      setCompletedJobs(nextCompleted);
+    } catch (caught: unknown) {
+      setSettingError(
+        jobErrorMessage(caught, "Saved, but unable to refresh the job lists."),
+      );
+    } finally {
+      setPendingJobListSortDirection(null);
     }
   }
 
@@ -746,6 +789,28 @@ export default function JobsPage() {
           >
             <option value="createdAt">Date created</option>
             <option value="updatedAt">Last updated</option>
+          </select>
+        </div>
+        <div className="w-full space-y-2 lg:w-56">
+          <Label
+            htmlFor="job-list-order"
+            className="text-base font-medium text-bb-gray-900"
+          >
+            Order
+          </Label>
+          <select
+            id="job-list-order"
+            value={jobListSortDirection}
+            disabled={pendingJobListSortDirection !== null}
+            onChange={(event) =>
+              void handleJobListSortDirectionChange(
+                event.target.value as JobListSortDirection,
+              )
+            }
+            className="flex h-12 w-full rounded-lg border border-bb-gray-300 bg-bb-white px-3 text-base text-bb-gray-900 outline-none focus-visible:border-bb-navy-light focus-visible:ring-3 focus-visible:ring-bb-navy-light disabled:opacity-60"
+          >
+            <option value="newest">Newest first</option>
+            <option value="oldest">Oldest first</option>
           </select>
         </div>
         <div className="space-y-2">

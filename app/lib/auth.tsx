@@ -20,9 +20,11 @@ import { parseRoles, type Role } from "~/lib/roles";
 import {
   type JobListLayout,
   type JobListSort,
+  type JobListSortDirection,
   parseUserSettings,
   saveJobListLayout,
   saveJobListSort,
+  saveJobListSortDirection,
   saveShowCompletedJobs,
   type UserSettings,
 } from "~/lib/user-settings";
@@ -58,6 +60,11 @@ type AuthContextValue = {
    * `user.settings` once accepted. Rejects (leaving `user` untouched) on failure.
    */
   setJobListSort: (sort: JobListSort) => Promise<void>;
+  /**
+   * Saves newest-first or oldest-first through PATCH /me and updates
+   * `user.settings` once accepted. Rejects (leaving `user` untouched) on failure.
+   */
+  setJobListSortDirection: (direction: JobListSortDirection) => Promise<void>;
   /**
    * Saves the preferred Jobs board layout through PATCH /me and updates
    * `user.settings` once accepted. Rejects (leaving `user` untouched) on failure.
@@ -204,6 +211,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser((current) => (current ? { ...current, settings } : current));
   }, []);
 
+  const setJobListSortDirection = useCallback(
+    async (direction: JobListSortDirection) => {
+      const settings = await saveJobListSortDirection(direction);
+      setUser((current) => (current ? { ...current, settings } : current));
+    },
+    [],
+  );
+
   const setJobListLayout = useCallback(async (layout: JobListLayout) => {
     const settings = await saveJobListLayout(layout);
     setUser((current) => (current ? { ...current, settings } : current));
@@ -225,6 +240,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       refreshUser,
       setShowCompletedJobs,
       setJobListSort,
+      setJobListSortDirection,
       setJobListLayout,
       setActiveRole,
     }),
@@ -238,6 +254,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       refreshUser,
       setShowCompletedJobs,
       setJobListSort,
+      setJobListSortDirection,
       setJobListLayout,
       setActiveRole,
     ],

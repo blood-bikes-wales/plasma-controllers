@@ -6,6 +6,7 @@ import {
   parseUserSettings,
   saveJobListLayout,
   saveJobListSort,
+  saveJobListSortDirection,
   saveShowCompletedJobs,
 } from "~/lib/user-settings";
 
@@ -20,22 +21,26 @@ describe("parseUserSettings", () => {
       parseUserSettings({
         showCompletedJobs: true,
         jobListSort: "updatedAt",
+        jobListSortDirection: "oldest",
         jobListLayout: "cards",
       }),
     ).toEqual({
       showCompletedJobs: true,
       jobListSort: "updatedAt",
+      jobListSortDirection: "oldest",
       jobListLayout: "cards",
     });
     expect(
       parseUserSettings({
         showCompletedJobs: false,
         jobListSort: "createdAt",
+        jobListSortDirection: "newest",
         jobListLayout: "list",
       }),
     ).toEqual({
       showCompletedJobs: false,
       jobListSort: "createdAt",
+      jobListSortDirection: "newest",
       jobListLayout: "list",
     });
   });
@@ -49,6 +54,7 @@ describe("parseUserSettings", () => {
     {
       showCompletedJobs: "true",
       jobListSort: "priority",
+      jobListSortDirection: "asc",
       jobListLayout: "table",
     },
   ])("falls back to the defaults for %j", (value) => {
@@ -59,16 +65,25 @@ describe("parseUserSettings", () => {
     expect(parseUserSettings({ showCompletedJobs: true })).toEqual({
       showCompletedJobs: true,
       jobListSort: "createdAt",
+      jobListSortDirection: "newest",
       jobListLayout: "list",
     });
     expect(parseUserSettings({ jobListSort: "updatedAt" })).toEqual({
       showCompletedJobs: false,
       jobListSort: "updatedAt",
+      jobListSortDirection: "newest",
+      jobListLayout: "list",
+    });
+    expect(parseUserSettings({ jobListSortDirection: "oldest" })).toEqual({
+      showCompletedJobs: false,
+      jobListSort: "createdAt",
+      jobListSortDirection: "oldest",
       jobListLayout: "list",
     });
     expect(parseUserSettings({ jobListLayout: "cards" })).toEqual({
       showCompletedJobs: false,
       jobListSort: "createdAt",
+      jobListSortDirection: "newest",
       jobListLayout: "cards",
     });
   });
@@ -85,6 +100,7 @@ describe("saveShowCompletedJobs", () => {
             settings: {
               showCompletedJobs: true,
               jobListSort: "createdAt",
+              jobListSortDirection: "newest",
               jobListLayout: "list",
             },
           }),
@@ -96,6 +112,7 @@ describe("saveShowCompletedJobs", () => {
     await expect(saveShowCompletedJobs(true)).resolves.toEqual({
       showCompletedJobs: true,
       jobListSort: "createdAt",
+      jobListSortDirection: "newest",
       jobListLayout: "list",
     });
 
@@ -133,6 +150,7 @@ describe("saveJobListSort", () => {
             settings: {
               showCompletedJobs: false,
               jobListSort: "updatedAt",
+              jobListSortDirection: "newest",
               jobListLayout: "list",
             },
           }),
@@ -144,6 +162,7 @@ describe("saveJobListSort", () => {
     await expect(saveJobListSort("updatedAt")).resolves.toEqual({
       showCompletedJobs: false,
       jobListSort: "updatedAt",
+      jobListSortDirection: "newest",
       jobListLayout: "list",
     });
 
@@ -152,6 +171,42 @@ describe("saveJobListSort", () => {
     expect(init?.method).toBe("PATCH");
     expect(JSON.parse(String(init?.body))).toEqual({
       jobListSort: "updatedAt",
+    });
+  });
+});
+
+describe("saveJobListSortDirection", () => {
+  it("PATCHes /me and returns the saved settings", async () => {
+    setAuthToken("test-token");
+    const fetchMock = vi.fn(
+      async (_input: RequestInfo | URL, _init?: RequestInit) =>
+        new Response(
+          JSON.stringify({
+            id: "u1",
+            settings: {
+              showCompletedJobs: false,
+              jobListSort: "createdAt",
+              jobListSortDirection: "oldest",
+              jobListLayout: "list",
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(saveJobListSortDirection("oldest")).resolves.toEqual({
+      showCompletedJobs: false,
+      jobListSort: "createdAt",
+      jobListSortDirection: "oldest",
+      jobListLayout: "list",
+    });
+
+    const [url, init] = fetchMock.mock.calls[0] ?? [];
+    expect(String(url)).toMatch(/\/me$/);
+    expect(init?.method).toBe("PATCH");
+    expect(JSON.parse(String(init?.body))).toEqual({
+      jobListSortDirection: "oldest",
     });
   });
 });
@@ -167,6 +222,7 @@ describe("saveJobListLayout", () => {
             settings: {
               showCompletedJobs: false,
               jobListSort: "createdAt",
+              jobListSortDirection: "newest",
               jobListLayout: "cards",
             },
           }),
@@ -178,6 +234,7 @@ describe("saveJobListLayout", () => {
     await expect(saveJobListLayout("cards")).resolves.toEqual({
       showCompletedJobs: false,
       jobListSort: "createdAt",
+      jobListSortDirection: "newest",
       jobListLayout: "cards",
     });
 

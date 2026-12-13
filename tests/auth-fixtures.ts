@@ -15,6 +15,7 @@ export const mockAuthUser: AuthUser = {
   settings: {
     showCompletedJobs: false,
     jobListSort: "createdAt",
+    jobListSortDirection: "newest",
     jobListLayout: "list",
   },
 };
