@@ -258,7 +258,7 @@ describe("routes", () => {
     expect(await screen.findByText("CF12 ABC")).toBeInTheDocument();
   });
 
-  it("does not show bikes or operations in nav for controllers", async () => {
+  it("shows bikes and not operations in nav for controllers", async () => {
     vi.stubGlobal("fetch", stubAuthenticatedFetch(mockAuthUser));
 
     renderWithRouter(appRoutes, "/jobs", {
@@ -270,9 +270,7 @@ describe("routes", () => {
       expect(screen.getByRole("link", { name: "Jobs" })).toBeInTheDocument();
     });
 
-    expect(
-      screen.queryByRole("link", { name: "Bikes" }),
-    ).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Bikes" })).toBeInTheDocument();
     expect(
       screen.queryByRole("link", { name: "Operations" }),
     ).not.toBeInTheDocument();
