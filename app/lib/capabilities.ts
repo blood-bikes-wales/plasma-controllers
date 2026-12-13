@@ -19,7 +19,11 @@ const ALL_ROLES: readonly Role[] = [
   Role.Driver,
 ];
 
-const MANAGE_BIKE_ROLES: readonly Role[] = [Role.Admin, Role.Trustee];
+const MANAGE_BIKE_ROLES: readonly Role[] = [
+  Role.Admin,
+  Role.Controller,
+  Role.Trustee,
+];
 const MANAGE_OPERATIONS_ROLES: readonly Role[] = [Role.Admin, Role.Trustee];
 const MANAGE_JOB_CONTENTS_ROLES: readonly Role[] = [Role.Admin, Role.Trustee];
 const MANAGE_BLOOD_BIKE_GROUPS_ROLES: readonly Role[] = [

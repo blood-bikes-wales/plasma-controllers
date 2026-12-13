@@ -47,10 +47,10 @@ describe("needsRoleSelection", () => {
 });
 
 describe("canManageBikes", () => {
-  it("allows admin and trustee only", () => {
+  it("allows admin, controller, and trustee", () => {
     expect(canManageBikes(Role.Admin)).toBe(true);
     expect(canManageBikes(Role.Trustee)).toBe(true);
-    expect(canManageBikes(Role.Controller)).toBe(false);
+    expect(canManageBikes(Role.Controller)).toBe(true);
     expect(canManageBikes(Role.Rider)).toBe(false);
     expect(canManageBikes(null)).toBe(false);
   });
@@ -88,7 +88,7 @@ describe("canManagePostcodeAreas", () => {
 });
 
 describe("navAreasForRole", () => {
-  it("returns jobs, shifts, and directory for operational roles", () => {
+  it("returns the operational areas for rider and controller", () => {
     expect(navAreasForRole(Role.Rider).map((area) => area.to)).toEqual([
       "/jobs",
       "/shifts",
@@ -98,6 +98,7 @@ describe("navAreasForRole", () => {
       "Jobs",
       "Shifts",
       "Directory",
+      "Bikes",
     ]);
   });
 
@@ -153,7 +154,7 @@ describe("canAccessPath", () => {
     expect(canAccessPath(Role.Controller, "/jobs")).toBe(true);
     expect(canAccessPath(Role.Controller, "/jobs/new")).toBe(true);
     expect(canAccessPath(Role.Controller, "/directory")).toBe(true);
-    expect(canAccessPath(Role.Controller, "/bikes")).toBe(false);
+    expect(canAccessPath(Role.Controller, "/bikes")).toBe(true);
     expect(canAccessPath(Role.Trustee, "/bikes")).toBe(true);
     expect(canAccessPath(Role.Controller, "/operations")).toBe(false);
     expect(canAccessPath(Role.Controller, "/operations/postcode-areas")).toBe(
