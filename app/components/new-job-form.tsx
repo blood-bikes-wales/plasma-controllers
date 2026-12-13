@@ -57,7 +57,9 @@ import { fetchVolunteers, type RiderOption } from "~/lib/shifts";
 import { cn } from "~/lib/utils";
 import {
   apiFieldErrors,
+  canonicalUkPhone,
   fieldErrors,
+  formatUkPhoneInput,
   isUkPhoneNumber,
   UK_PHONE_MESSAGE,
   ukPhoneSchema,
@@ -643,7 +645,9 @@ function MotherContactSection({
           type="tel"
           autoComplete="off"
           value={phone}
-          onChange={(event) => onChange("motherPhone", event.target.value)}
+          onChange={(event) =>
+            onChange("motherPhone", formatUkPhoneInput(event.target.value))
+          }
           aria-invalid={!!errors.motherPhone}
           className="h-11 text-base dark:bg-input/30"
           placeholder="e.g. 07700 900101"
@@ -664,7 +668,10 @@ function MotherContactSection({
           autoComplete="off"
           value={secondaryPhone}
           onChange={(event) =>
-            onChange("motherSecondaryPhone", event.target.value)
+            onChange(
+              "motherSecondaryPhone",
+              formatUkPhoneInput(event.target.value),
+            )
           }
           aria-invalid={!!errors.motherSecondaryPhone}
           className="h-11 text-base dark:bg-input/30"
@@ -695,7 +702,7 @@ function payloadFromForm(
   const organisation = form.senderOrganisation.trim();
   const sender = {
     name: form.senderName,
-    phone: form.senderPhone,
+    phone: canonicalUkPhone(form.senderPhone) ?? form.senderPhone.trim(),
     organisation: organisation || undefined,
   };
 
@@ -719,12 +726,12 @@ function payloadFromForm(
     form.jobType === "milk"
       ? parseMilkQuantity(form.milkAmount, form.milkUnit)
       : null;
-  const secondaryPhone = form.motherSecondaryPhone.trim();
+  const secondaryPhone = canonicalUkPhone(form.motherSecondaryPhone);
   const mother =
     form.jobType === "milk"
       ? {
           name: form.motherName.trim(),
-          phone: form.motherPhone.trim(),
+          phone: canonicalUkPhone(form.motherPhone) ?? form.motherPhone.trim(),
           ...(secondaryPhone ? { secondaryPhone } : {}),
         }
       : null;
@@ -1610,7 +1617,10 @@ export function NewJobForm({
                     autoComplete="tel"
                     value={form.senderPhone}
                     onChange={(event) =>
-                      updateField("senderPhone", event.target.value)
+                      updateField(
+                        "senderPhone",
+                        formatUkPhoneInput(event.target.value),
+                      )
                     }
                     aria-invalid={!!errors.senderPhone}
                     aria-describedby="contact-number-hint"

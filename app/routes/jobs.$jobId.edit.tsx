@@ -54,6 +54,7 @@ import {
 import { fetchServiceAreas, type ServiceAreaOption } from "~/lib/service-areas";
 import { fetchVolunteers, type RiderOption } from "~/lib/shifts";
 import { cn } from "~/lib/utils";
+import { formatUkPhoneInput } from "~/lib/validation";
 
 import type { Route } from "./+types/jobs.$jobId.edit";
 
@@ -553,7 +554,10 @@ export default function JobEditPage() {
               value={draft.sender.phone}
               onChange={(event) =>
                 patchDraft({
-                  sender: { ...draft.sender, phone: event.target.value },
+                  sender: {
+                    ...draft.sender,
+                    phone: formatUkPhoneInput(event.target.value),
+                  },
                 })
               }
             />
@@ -607,7 +611,10 @@ export default function JobEditPage() {
                 value={draft.mother.phone}
                 onChange={(event) =>
                   patchDraft({
-                    mother: { ...draft.mother, phone: event.target.value },
+                    mother: {
+                      ...draft.mother,
+                      phone: formatUkPhoneInput(event.target.value),
+                    },
                   })
                 }
               />
@@ -624,7 +631,7 @@ export default function JobEditPage() {
                   patchDraft({
                     mother: {
                       ...draft.mother,
-                      secondaryPhone: event.target.value,
+                      secondaryPhone: formatUkPhoneInput(event.target.value),
                     },
                   })
                 }

@@ -4,6 +4,8 @@ import { z } from "zod";
 import {
   apiFieldErrors,
   fieldErrors,
+  formatUkPhoneDisplay,
+  formatUkPhoneInput,
   isUkPhoneNumber,
   UK_PHONE_MESSAGE,
   ukPhoneSchema,
@@ -131,6 +133,40 @@ describe("ukPhoneSchema", () => {
 
   it("returns the trimmed number unchanged otherwise", () => {
     expect(ukPhoneSchema.parse("  +44 29 2074 7747 ")).toBe("+44 29 2074 7747");
+  });
+});
+
+describe("formatUkPhoneDisplay", () => {
+  it.each([
+    ["07700900101", "07700 900101"],
+    ["+447700900101", "07700 900101"],
+    ["(07700) 900-101", "07700 900101"],
+    ["07700 900101", "07700 900101"],
+    ["02920747747", "029 2074 7747"],
+    ["029 2074 7747", "029 2074 7747"],
+    ["+44 29 2074 7747", "029 2074 7747"],
+    ["01134960000", "0113 496 0000"],
+    ["01214960000", "0121 496 0000"],
+    ["01792123456", "01792 123456"],
+    ["08001234567", "0800 123 4567"],
+    ["03330152615", "0333 015 2615"],
+    ["0800123456", "0800 123 456"],
+  ])("shows %j as %j", (input, display) => {
+    expect(formatUkPhoneDisplay(input)).toBe(display);
+  });
+
+  it.each([
+    "0770090010",
+    "0800 123 456",
+    "0292074774",
+    "abc",
+  ])("leaves a partial or invalid %j unchanged while typing", (input) => {
+    expect(formatUkPhoneInput(input)).toBe(input);
+  });
+
+  it("regroups a finished 11-digit number as it is typed", () => {
+    expect(formatUkPhoneInput("02920747747")).toBe("029 2074 7747");
+    expect(formatUkPhoneInput("07700900101")).toBe("07700 900101");
   });
 });
 

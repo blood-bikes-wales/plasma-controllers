@@ -37,16 +37,75 @@ export const UK_PHONE_MESSAGE =
  *
  * Mirrors `App\Rules\UkPhoneNumber` in plasma-api. Keep the two in step.
  */
-export function isUkPhoneNumber(value: string): boolean {
+/** Digits starting with 0, or null when the value is not a UK number. */
+export function canonicalUkPhone(value: string): string | null {
   let number = value.trim().replace(/[ \-()]/g, "");
   if (number.startsWith("+44")) {
     number = `0${number.slice(3)}`;
   }
 
-  return /^0\d{9,10}$/.test(number);
+  return /^0\d{9,10}$/.test(number) ? number : null;
 }
 
-/** Reusable Zod rule for any phone input on a job form. Not rewritten. */
+export function isUkPhoneNumber(value: string): boolean {
+  return canonicalUkPhone(value) !== null;
+}
+
+/**
+ * Readable grouping for a complete UK number. An 11-digit mobile is
+ * 07700 900101, an 02 number is 029 2074 7747, and a 10-digit number is
+ * 0800 123 456. Anything that is not a UK number stays as typed.
+ */
+export function formatUkPhoneDisplay(value: string): string {
+  const canonical = canonicalUkPhone(value);
+  if (!canonical) {
+    return value;
+  }
+
+  return groupUkNationalNumber(canonical);
+}
+
+/**
+ * While typing, only regroup a finished 11-digit number. Ten digits is a
+ * valid UK number and also the step before the eleventh digit, so regrouping
+ * it would move the cursor in the middle of an entry.
+ */
+export function formatUkPhoneInput(value: string): string {
+  const canonical = canonicalUkPhone(value);
+  if (!canonical || canonical.length !== 11) {
+    return value;
+  }
+
+  return groupUkNationalNumber(canonical);
+}
+
+function groupUkNationalNumber(digits: string): string {
+  if (digits.length === 10) {
+    return `${digits.slice(0, 4)} ${digits.slice(4, 7)} ${digits.slice(7)}`;
+  }
+
+  if (digits.startsWith("02")) {
+    return `${digits.slice(0, 3)} ${digits.slice(3, 7)} ${digits.slice(7)}`;
+  }
+
+  if (digits.startsWith("07")) {
+    return `${digits.slice(0, 5)} ${digits.slice(5)}`;
+  }
+
+  if (
+    digits.startsWith("03") ||
+    digits.startsWith("08") ||
+    digits.startsWith("09") ||
+    digits.startsWith("011") ||
+    /^01[1-9]1/.test(digits)
+  ) {
+    return `${digits.slice(0, 4)} ${digits.slice(4, 7)} ${digits.slice(7)}`;
+  }
+
+  return `${digits.slice(0, 5)} ${digits.slice(5)}`;
+}
+
+/** Reusable Zod rule for any phone input on a job form. */
 export const ukPhoneSchema = z
   .string()
   .trim()

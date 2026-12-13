@@ -88,6 +88,26 @@ describe("job edit helpers", () => {
     );
   });
 
+  it("shows a stored number with spaces and does not treat that as a change", () => {
+    const stored = {
+      ...baseJob,
+      sender: { ...baseJob.sender, phone: "02920747747" },
+      mother: {
+        name: "Megan Evans",
+        phone: "07700900101",
+        secondaryPhone: "0800123456",
+      },
+      jobType: "milk" as const,
+      milkMillilitres: 2500,
+    };
+
+    const draft = draftFromJob(stored);
+    expect(draft.sender.phone).toBe("029 2074 7747");
+    expect(draft.mother.phone).toBe("07700 900101");
+    expect(draft.mother.secondaryPhone).toBe("0800 123 456");
+    expect(draftIsDirty(stored, draft)).toBe(false);
+  });
+
   it("builds a partial payload for changed fields only", () => {
     const draft = draftFromJob(baseJob);
     draft.contents = "Medical samples";
@@ -101,7 +121,7 @@ describe("job edit helpers", () => {
         contents: "Medical samples",
         sender: {
           name: "Dr. Patel",
-          phone: "029 2074 7747",
+          phone: "02920747747",
           organisation: null,
         },
       },

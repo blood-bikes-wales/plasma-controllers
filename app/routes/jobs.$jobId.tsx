@@ -76,7 +76,7 @@ import {
   type RiderOption,
 } from "~/lib/shifts";
 import { cn } from "~/lib/utils";
-import { fieldErrors } from "~/lib/validation";
+import { fieldErrors, formatUkPhoneDisplay } from "~/lib/validation";
 
 type Validation<TPayload> =
   | { payload: TPayload }
@@ -140,14 +140,14 @@ function MotherContact({ mother }: { mother: JobMother }) {
           <a
             key={phone}
             href={telHref(phone)}
-            aria-label={`Call ${mother.name}${index > 0 ? " on second number" : ""}: ${phone}`}
+            aria-label={`Call ${mother.name}${index > 0 ? " on second number" : ""}: ${formatUkPhoneDisplay(phone)}`}
             className={cn(
               buttonVariants({ variant: "outline", size: "sm" }),
               "h-9 gap-1.5 px-3",
             )}
           >
             <Phone className="size-4" aria-hidden="true" />
-            {phone}
+            {formatUkPhoneDisplay(phone)}
           </a>
         ))}
       </div>
@@ -1141,7 +1141,7 @@ export default function JobDetailPage() {
                         href={telHref(job.sender.phone)}
                         className="font-semibold text-bb-cta underline dark:text-primary"
                       >
-                        {job.sender.phone}
+                        {formatUkPhoneDisplay(job.sender.phone)}
                       </a>
                     </>
                   ) : null}
