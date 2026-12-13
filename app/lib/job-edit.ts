@@ -17,6 +17,12 @@ import {
   millilitresToMilkAmount,
   toDateTimeLocalValue,
 } from "~/lib/jobs";
+import {
+  canonicalUkPhone,
+  formatUkPhoneDisplay,
+  isUkPhoneNumber,
+  UK_PHONE_MESSAGE,
+} from "~/lib/validation";
 
 /** Detached editor draft; nothing is written until Save. */
 export type JobEditDraft = {
@@ -76,13 +82,15 @@ export function draftFromJob(job: DeliveryJob): JobEditDraft {
     isBereavement: job.isBereavement === true,
     sender: {
       name: job.sender.name,
-      phone: job.sender.phone,
+      phone: formatUkPhoneDisplay(job.sender.phone),
       organisation: job.sender.organisation ?? null,
     },
     mother: {
       name: job.mother?.name ?? "",
-      phone: job.mother?.phone ?? "",
-      secondaryPhone: job.mother?.secondaryPhone ?? null,
+      phone: formatUkPhoneDisplay(job.mother?.phone ?? ""),
+      secondaryPhone: job.mother?.secondaryPhone
+        ? formatUkPhoneDisplay(job.mother.secondaryPhone)
+        : null,
     },
     contents: job.contents,
     otherContents: job.otherContents ?? "",
@@ -152,6 +160,18 @@ function sameText(
   return (left ?? "").trim() === (right ?? "").trim();
 }
 
+function storedPhone(value: string | null | undefined): string {
+  const trimmed = (value ?? "").trim();
+  return canonicalUkPhone(trimmed) ?? trimmed;
+}
+
+function samePhone(
+  left: string | null | undefined,
+  right: string | null | undefined,
+) {
+  return storedPhone(left) === storedPhone(right);
+}
+
 function sameIsoLocal(iso: string | null | undefined, local: string): boolean {
   const next = local.trim() === "" ? null : fromDateTimeLocalValue(local);
   const previous = iso ?? null;
@@ -200,8 +220,8 @@ export function draftIsDirty(job: DeliveryJob, draft: JobEditDraft): boolean {
     }
     if (
       !sameText(job.mother?.name, draft.mother.name) ||
-      !sameText(job.mother?.phone, draft.mother.phone) ||
-      !sameText(job.mother?.secondaryPhone, draft.mother.secondaryPhone)
+      !samePhone(job.mother?.phone, draft.mother.phone) ||
+      !samePhone(job.mother?.secondaryPhone, draft.mother.secondaryPhone)
     ) {
       return true;
     }
@@ -209,7 +229,7 @@ export function draftIsDirty(job: DeliveryJob, draft: JobEditDraft): boolean {
 
   if (
     !sameText(job.sender.name, draft.sender.name) ||
-    !sameText(job.sender.phone, draft.sender.phone) ||
+    !samePhone(job.sender.phone, draft.sender.phone) ||
     !sameText(job.sender.organisation, draft.sender.organisation)
   ) {
     return true;
@@ -361,6 +381,12 @@ export function buildUpdatePayload(
     }
     if (draft.mother.name.trim() === "" || draft.mother.phone.trim() === "") {
       errors.mother = "Enter the mother's name and telephone.";
+    } else if (
+      !isUkPhoneNumber(draft.mother.phone) ||
+      ((draft.mother.secondaryPhone?.trim() ?? "") !== "" &&
+        !isUkPhoneNumber(draft.mother.secondaryPhone ?? ""))
+    ) {
+      errors.mother = UK_PHONE_MESSAGE;
     }
     if (
       draft.collectionRecord &&
@@ -372,6 +398,8 @@ export function buildUpdatePayload(
 
   if (draft.sender.name.trim() === "" || draft.sender.phone.trim() === "") {
     errors.sender = "Enter the caller's name and telephone.";
+  } else if (!isUkPhoneNumber(draft.sender.phone)) {
+    errors.sender = UK_PHONE_MESSAGE;
   }
 
   if (draft.contents.trim() === "") {
@@ -438,26 +466,26 @@ export function buildUpdatePayload(
     }
     if (
       !sameText(job.mother?.name, draft.mother.name) ||
-      !sameText(job.mother?.phone, draft.mother.phone) ||
-      !sameText(job.mother?.secondaryPhone, draft.mother.secondaryPhone) ||
+      !samePhone(job.mother?.phone, draft.mother.phone) ||
+      !samePhone(job.mother?.secondaryPhone, draft.mother.secondaryPhone) ||
       draft.jobType !== jobType
     ) {
       jobDetails.mother = {
         name: draft.mother.name.trim(),
-        phone: draft.mother.phone.trim(),
-        secondaryPhone: draft.mother.secondaryPhone?.trim() || null,
+        phone: storedPhone(draft.mother.phone),
+        secondaryPhone: storedPhone(draft.mother.secondaryPhone) || null,
       };
     }
   }
 
   if (
     !sameText(job.sender.name, draft.sender.name) ||
-    !sameText(job.sender.phone, draft.sender.phone) ||
+    !samePhone(job.sender.phone, draft.sender.phone) ||
     !sameText(job.sender.organisation, draft.sender.organisation)
   ) {
     jobDetails.sender = {
       name: draft.sender.name.trim(),
-      phone: draft.sender.phone.trim(),
+      phone: storedPhone(draft.sender.phone),
       organisation: draft.sender.organisation?.trim() || null,
     };
   }

@@ -278,6 +278,42 @@ describe("NewJobForm", () => {
     expect(phone).toHaveAttribute("aria-invalid", "true");
   });
 
+  it("shows an 11-digit mobile with a space", async () => {
+    const user = userEvent.setup();
+
+    render(
+      <NewJobForm
+        serviceAreas={mockServiceAreas}
+        jobContents={mockJobContents}
+        bloodBikeGroups={mockBloodBikeGroups}
+        onCancel={() => {}}
+        placesLookup={stubLookup()}
+      />,
+    );
+
+    await user.type(screen.getByLabelText("Contact number"), "07700900101");
+    expect(screen.getByLabelText("Contact number")).toHaveValue("07700 900101");
+  });
+
+  it("shows an 11-digit landline with spaces", async () => {
+    const user = userEvent.setup();
+
+    render(
+      <NewJobForm
+        serviceAreas={mockServiceAreas}
+        jobContents={mockJobContents}
+        bloodBikeGroups={mockBloodBikeGroups}
+        onCancel={() => {}}
+        placesLookup={stubLookup()}
+      />,
+    );
+
+    await user.type(screen.getByLabelText("Contact number"), "02920747747");
+    expect(screen.getByLabelText("Contact number")).toHaveValue(
+      "029 2074 7747",
+    );
+  });
+
   it("clears a field's error as soon as it is edited", async () => {
     const user = userEvent.setup();
 
@@ -292,6 +328,11 @@ describe("NewJobForm", () => {
 
     await user.click(screen.getByRole("button", { name: "Create job" }));
     expectErrorText("Enter the caller's name");
+    // Create moves focus to the error summary on the next frame. Wait for
+    // that before typing, or the keystrokes land on the summary.
+    await new Promise((resolve) => {
+      requestAnimationFrame(() => resolve(undefined));
+    });
 
     await user.type(
       screen.getByLabelText(/Caller's name|Caller name/),
@@ -326,7 +367,7 @@ describe("NewJobForm", () => {
         jobType: "standard",
         sender: {
           name: "Dr. Smith",
-          phone: "029 2074 7747",
+          phone: "02920747747",
           organisation: "Royal Glamorgan Hospital",
         },
         collection: COLLECTION,
@@ -1634,8 +1675,8 @@ describe("NewJobForm service areas from the places", () => {
       )[0][0];
       expect(payload.mother).toEqual({
         name: "Megan Evans",
-        phone: "07700 900101",
-        secondaryPhone: "029 2018 0000",
+        phone: "07700900101",
+        secondaryPhone: "02920180000",
       });
     });
 
@@ -1658,7 +1699,7 @@ describe("NewJobForm service areas from the places", () => {
       )[0][0];
       expect(payload.mother).toEqual({
         name: "Megan Evans",
-        phone: "07700 900101",
+        phone: "07700900101",
       });
     });
 

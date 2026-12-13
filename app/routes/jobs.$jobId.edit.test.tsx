@@ -94,6 +94,28 @@ describe("Job edit page", () => {
     expect(body.jobDetails.contents).toBe("Medical samples");
   });
 
+  it("rejects an invalid caller telephone without saving", async () => {
+    const user = userEvent.setup();
+    const { fetchStub } = renderEditor();
+
+    await screen.findByRole("heading", { name: /Edit JB-1042/i });
+    const phone = screen.getByLabelText(/Caller telephone/i);
+    await user.clear(phone);
+    await user.type(phone, "abc");
+    await user.click(screen.getByRole("button", { name: /Save changes/i }));
+
+    expect(
+      await screen.findByText(
+        "Enter a valid UK phone number, for example 029 2074 7747",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      fetchStub.mock.calls.some(
+        ([, init]) => String(init?.method ?? "GET").toUpperCase() === "PATCH",
+      ),
+    ).toBe(false);
+  });
+
   it("opens the collection group from the focus query", async () => {
     renderEditor(`/jobs/${mockActiveJobs[0].id}/edit?focus=collection`);
 
