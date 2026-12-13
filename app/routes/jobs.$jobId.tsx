@@ -48,6 +48,7 @@ import {
   formatScheduledCollection,
   fromDateTimeLocalValue,
   getJobDate,
+  isAfterToday,
   isMilkJob,
   isRelayJob,
   isStaleJobError,
@@ -59,6 +60,7 @@ import {
   relayJob,
   scheduleJobCollection,
   upcomingCollectionAt,
+  updateDeliveryJob,
   waitingForLegMessage,
 } from "~/lib/jobs";
 import { addressWithPostcode } from "~/lib/postcode";
@@ -67,7 +69,12 @@ import {
   type ServiceAreaOption,
   serviceAreaLabel,
 } from "~/lib/service-areas";
-import { type ActiveShift, fetchActiveShifts } from "~/lib/shifts";
+import {
+  type ActiveShift,
+  fetchActiveShifts,
+  fetchVolunteers,
+  type RiderOption,
+} from "~/lib/shifts";
 import { cn } from "~/lib/utils";
 import { fieldErrors } from "~/lib/validation";
 
@@ -626,6 +633,100 @@ export function meta({ params }: Route.MetaArgs) {
   return [{ title: `Job ${params.jobId} — Plasma Controller` }];
 }
 
+function PlannedRiderEditor({
+  job,
+  onSaved,
+}: {
+  job: DeliveryJob;
+  onSaved: (job: DeliveryJob) => void;
+}) {
+  const [riders, setRiders] = useState<RiderOption[] | null>(null);
+  const [riderId, setRiderId] = useState<string | null>(
+    job.plannedRider?.id ?? null,
+  );
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetchVolunteers()
+      .then((entries) => {
+        if (!cancelled) {
+          setRiders(entries);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setError("Unable to load riders.");
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function handleSubmit(event: React.FormEvent) {
+    event.preventDefault();
+    if (!job.revision) {
+      setError("Reload this job before saving.");
+      return;
+    }
+
+    setSaving(true);
+    setError(null);
+    try {
+      onSaved(
+        await updateDeliveryJob(job.id, {
+          revision: job.revision,
+          plannedRiderId: riderId,
+        }),
+      );
+    } catch (caught: unknown) {
+      setError(jobErrorMessage(caught, "Unable to update the assigned rider."));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const options = [...(riders ?? [])];
+  if (
+    job.plannedRider &&
+    !options.some((rider) => rider.id === job.plannedRider?.id)
+  ) {
+    options.unshift({
+      id: job.plannedRider.id,
+      name: job.plannedRider.name,
+      areas: [],
+    });
+  }
+
+  return (
+    <form className="space-y-4" onSubmit={(event) => void handleSubmit(event)}>
+      <p className="text-base text-bb-gray-600 dark:text-bb-gray-300">
+        This collection is on a later day, so it stays unallocated until that
+        rider logs on.
+      </p>
+      <SearchableSelectField
+        id="planned-rider"
+        label="Assigned rider (optional)"
+        value={riderId}
+        onChange={setRiderId}
+        options={options.map((rider) => ({
+          value: rider.id,
+          label: rider.name,
+        }))}
+        placeholder={riders === null ? "Loading…" : "No rider assigned"}
+        changeLabel="Clear"
+        error={error ?? undefined}
+      />
+      <Button type="submit" disabled={saving}>
+        {saving ? "Saving…" : "Save rider"}
+      </Button>
+    </form>
+  );
+}
+
 export default function JobDetailPage() {
   const { jobId = "" } = useParams();
   const { status, activeRole } = useAuth();
@@ -937,6 +1038,11 @@ export default function JobDetailPage() {
                   ) : null}
                 </div>
                 <PlaceBlock location={job.collection} />
+                {job.plannedRider && !job.allocatedRider ? (
+                  <p className="text-base text-bb-gray-700 dark:text-bb-gray-200">
+                    Assigned to {job.plannedRider.name}
+                  </p>
+                ) : null}
                 <EstimatedTime
                   label="Estimated collection"
                   estimatedAt={job.estimatedCollectionAt}
@@ -1146,19 +1252,40 @@ export default function JobDetailPage() {
               <h2 className="mt-1 mb-2 text-xl font-bold text-bb-gray-900 dark:text-bb-gray-100">
                 {allocateHeading}
               </h2>
-              {nextActionKey === "allocate" ? (
-                <p className="mb-4 text-base text-bb-gray-600 dark:text-bb-gray-300">
-                  Choose an eligible rider on an active shift, then confirm the
-                  assignment.
-                </p>
-              ) : null}
-              <AllocateJobForm
-                shifts={shifts}
-                currentShiftId={job.allocatedRider?.shiftId ?? null}
-                currentRiderName={job.allocatedRider?.name ?? null}
-                isSubmitting={isSubmitting}
-                onSubmit={allocateRider}
-              />
+              {isAfterToday(job.scheduledCollectionAt) ? (
+                <PlannedRiderEditor
+                  key={job.revision}
+                  job={job}
+                  onSaved={setJob}
+                />
+              ) : (
+                <>
+                  {nextActionKey === "allocate" ? (
+                    <p className="mb-4 text-base text-bb-gray-600 dark:text-bb-gray-300">
+                      Choose an eligible rider on an active shift, then confirm
+                      the assignment.
+                    </p>
+                  ) : null}
+                  <AllocateJobForm
+                    shifts={
+                      job.plannedRider
+                        ? shifts.filter(
+                            (shift) => shift.riderId === job.plannedRider?.id,
+                          )
+                        : shifts
+                    }
+                    currentShiftId={job.allocatedRider?.shiftId ?? null}
+                    currentRiderName={job.allocatedRider?.name ?? null}
+                    isSubmitting={isSubmitting}
+                    onSubmit={allocateRider}
+                    emptyMessage={
+                      job.plannedRider
+                        ? "The assigned rider is not logged on yet."
+                        : undefined
+                    }
+                  />
+                </>
+              )}
             </section>
           ) : null}
 

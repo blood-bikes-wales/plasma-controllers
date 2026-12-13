@@ -32,11 +32,13 @@ import {
   createDeliveryJob,
   type DeliveryJob,
   formatMilkQuantity,
+  isAfterToday,
   jobErrorMessage,
   MAX_MILK_MILLILITRES,
   type MilkUnit,
   milkAmountToMillilitres,
   type PlaceLocation,
+  todayDateInput,
 } from "~/lib/jobs";
 import type { PlacesLookup } from "~/lib/places";
 import { outwardPostcode } from "~/lib/postcode";
@@ -50,6 +52,7 @@ import {
   type ServiceAreaOption,
   serviceAreaLabel,
 } from "~/lib/service-areas";
+import { fetchVolunteers, type RiderOption } from "~/lib/shifts";
 import { cn } from "~/lib/utils";
 import {
   apiFieldErrors,
@@ -177,6 +180,9 @@ const newJobBaseSchema = z.object({
   deliveryNotes: z.string().trim().max(NOTES_MAX, NOTES_TOO_LONG),
   collectionBloodBikeGroupId: z.string().nullable(),
   deliveryBloodBikeGroupId: z.string().nullable(),
+  collectionDate: z.string().min(1, "Choose a collection date"),
+  collectionTime: z.string(),
+  plannedRiderId: z.string().nullable(),
   estimatedCollection: estimatedTimeSchema,
   estimatedDelivery: estimatedTimeSchema,
   contents: z.string().trim().min(1, "Choose the contents"),
@@ -236,7 +242,26 @@ function validateTypeFields(
   }
 }
 
-const newJobFormSchema = newJobBaseSchema.superRefine(validateTypeFields);
+function validateCollectionSchedule(
+  form: z.infer<typeof newJobBaseSchema>,
+  ctx: z.RefinementCtx,
+) {
+  if (!isAfterToday(form.collectionDate)) {
+    return;
+  }
+
+  if (form.collectionTime.trim() === "") {
+    ctx.addIssue({
+      code: "custom",
+      path: ["collectionTime"],
+      message: "Enter a collection time",
+    });
+  }
+}
+
+const newJobFormSchema = newJobBaseSchema
+  .superRefine(validateTypeFields)
+  .superRefine(validateCollectionSchedule);
 
 type NewJobFormState = z.input<typeof newJobFormSchema>;
 
@@ -257,6 +282,9 @@ const EMPTY_FORM: NewJobFormState = {
   deliveryNotes: "",
   collectionBloodBikeGroupId: null,
   deliveryBloodBikeGroupId: null,
+  collectionDate: "",
+  collectionTime: "",
+  plannedRiderId: null,
   estimatedCollection: "",
   estimatedDelivery: "",
   contents: "",
@@ -647,14 +675,21 @@ function payloadFromForm(
     organisation: organisation || undefined,
   };
 
-  // A job being created is for today, so a filled time is combined with the
-  // current calendar day.
-  const today = new Date().toISOString();
+  // Estimates and the arranged collection share the chosen calendar day.
+  const collectionDay = new Date(
+    `${form.collectionDate}T12:00:00`,
+  ).toISOString();
+  const scheduledCollectionAt = form.collectionTime.trim()
+    ? combineDayAndTime(collectionDay, form.collectionTime)
+    : undefined;
   const estimatedCollectionAt = combineDayAndTime(
-    today,
+    collectionDay,
     form.estimatedCollection,
   );
-  const estimatedDeliveryAt = combineDayAndTime(today, form.estimatedDelivery);
+  const estimatedDeliveryAt = combineDayAndTime(
+    collectionDay,
+    form.estimatedDelivery,
+  );
 
   const milk =
     form.jobType === "milk"
@@ -691,6 +726,10 @@ function payloadFromForm(
     ),
     contents: form.contents,
     serviceAreas: form.serviceAreas,
+    ...(scheduledCollectionAt ? { scheduledCollectionAt } : {}),
+    ...(isAfterToday(form.collectionDate) && form.plannedRiderId
+      ? { plannedRiderId: form.plannedRiderId }
+      : {}),
     ...(estimatedCollectionAt ? { estimatedCollectionAt } : {}),
     ...(estimatedDeliveryAt ? { estimatedDeliveryAt } : {}),
   };
@@ -735,6 +774,9 @@ const FIELD_ORDER = [
   "motherSecondaryPhone",
   "collectionNotes",
   "collectionBloodBikeGroupId",
+  "collectionDate",
+  "collectionTime",
+  "plannedRiderId",
   "estimatedCollection",
   "delivery",
   "deliveryNotes",
@@ -757,6 +799,9 @@ const FIELD_TARGET_IDS: Record<string, string> = {
   motherSecondaryPhone: "mother-phone-secondary",
   collectionNotes: "collection-notes",
   collectionBloodBikeGroupId: "collection-blood-bike-group",
+  collectionDate: "collection-date",
+  collectionTime: "collection-time",
+  plannedRiderId: "planned-rider",
   estimatedCollection: "estimated-collection",
   delivery: "delivery-location",
   deliveryNotes: "delivery-notes",
@@ -1036,7 +1081,10 @@ export function NewJobForm({
   lookupPostcodeArea = defaultLookupPostcodeArea,
 }: NewJobFormProps) {
   const errorSummaryId = useId();
-  const [form, setForm] = useState<NewJobFormState>(EMPTY_FORM);
+  const [form, setForm] = useState<NewJobFormState>(() => ({
+    ...EMPTY_FORM,
+    collectionDate: todayDateInput(),
+  }));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | undefined>();
   const [submitting, setSubmitting] = useState(false);
@@ -1058,6 +1106,9 @@ export function NewJobForm({
     string | undefined
   >();
   const [bloodBikeGroupsReload, setBloodBikeGroupsReload] = useState(0);
+  const [volunteers, setVolunteers] = useState<RiderOption[] | null>(null);
+  const [volunteersError, setVolunteersError] = useState<string | undefined>();
+  const futureCollection = isAfterToday(form.collectionDate);
   const [autoPicks, setAutoPicks] = useState<AutoPicks>(NO_AUTO_PICKS);
   const [showCollectionEstimate, setShowCollectionEstimate] = useState(false);
   const [showDeliveryEstimate, setShowDeliveryEstimate] = useState(false);
@@ -1150,6 +1201,30 @@ export function NewJobForm({
       cancelled = true;
     };
   }, [bloodBikeGroupsProp, bloodBikeGroupsReload]);
+
+  useEffect(() => {
+    if (!futureCollection) {
+      return;
+    }
+
+    let cancelled = false;
+    setVolunteersError(undefined);
+    void fetchVolunteers()
+      .then((entries) => {
+        if (!cancelled) {
+          setVolunteers(entries);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setVolunteersError("Unable to load riders.");
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [futureCollection]);
 
   useEffect(() => {
     if (errors.estimatedCollection) {
@@ -1688,6 +1763,69 @@ export function NewJobForm({
                   </Button>
                 </div>
               ) : null}
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="collection-date">Collection date</Label>
+                  <Input
+                    id="collection-date"
+                    type="date"
+                    value={form.collectionDate}
+                    onChange={(event) =>
+                      updateField("collectionDate", event.target.value)
+                    }
+                    aria-invalid={!!errors.collectionDate}
+                    className="h-11 text-base dark:bg-input/30"
+                  />
+                  <FieldError message={errors.collectionDate} />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="collection-time">
+                    Collection time
+                    {futureCollection ? "" : " (optional)"}
+                  </Label>
+                  <Input
+                    id="collection-time"
+                    type="time"
+                    value={form.collectionTime}
+                    onChange={(event) =>
+                      updateField("collectionTime", event.target.value)
+                    }
+                    aria-invalid={!!errors.collectionTime}
+                    className="h-11 text-base dark:bg-input/30"
+                  />
+                  <FieldError message={errors.collectionTime} />
+                </div>
+              </div>
+              {futureCollection ? (
+                <SearchableSelectField
+                  id="planned-rider"
+                  label="Assigned rider (optional)"
+                  hint="Any rider. They do not need to be logged on yet."
+                  value={form.plannedRiderId}
+                  onChange={(value) => updateField("plannedRiderId", value)}
+                  options={(volunteers ?? []).map((rider) => ({
+                    value: rider.id,
+                    label: rider.name,
+                  }))}
+                  placeholder={
+                    volunteers === null && !volunteersError
+                      ? "Loading…"
+                      : "No rider assigned"
+                  }
+                  changeLabel="Clear"
+                  error={errors.plannedRiderId}
+                  emptyMessage={
+                    volunteers !== null && !volunteersError
+                      ? "No riders are in the directory."
+                      : undefined
+                  }
+                />
+              ) : null}
+              {futureCollection && volunteersError ? (
+                <p role="alert" className="text-base font-medium text-bb-error">
+                  {volunteersError}
+                </p>
+              ) : null}
               <div className="space-y-3">
                 <ExpandableToggle
                   expanded={showCollectionEstimate}
@@ -1700,7 +1838,7 @@ export function NewJobForm({
                   <EstimatedTimeField
                     id="estimated-collection"
                     label="Estimated collection time"
-                    hint="This estimate is for today. It is not an agreed or actual collection time."
+                    hint="This estimate is for the collection day. It is not an agreed or actual collection time."
                     value={form.estimatedCollection}
                     onChange={(value) =>
                       updateField("estimatedCollection", value)
@@ -1768,7 +1906,7 @@ export function NewJobForm({
                   <EstimatedTimeField
                     id="estimated-delivery"
                     label="Estimated delivery time"
-                    hint="This estimate is for today. Actual delivery time is recorded later."
+                    hint="This estimate is for the collection day. Actual delivery time is recorded later."
                     value={form.estimatedDelivery}
                     onChange={(value) =>
                       updateField("estimatedDelivery", value)

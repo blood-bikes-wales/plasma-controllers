@@ -912,6 +912,29 @@ describe("JobsPage", () => {
     expect(card.getByText("Handover with Northumbria")).toBeInTheDocument();
   });
 
+  it("shows a planned rider when nobody is allocated yet", async () => {
+    const [first, ...rest] = mockActiveJobs;
+    renderJobsPage("/jobs", {
+      fetchImpl: stubJobsFetch(
+        { ...mockAuthUser, roles: [Role.Controller] },
+        {
+          active: [
+            {
+              ...first,
+              plannedRider: { id: "200002", name: "Sam Rees" },
+            },
+            ...rest,
+          ],
+        },
+      ),
+    });
+    await waitForJobsLoaded();
+
+    expect(
+      within(jobCard(/JB-1042/i)).getByText("Assigned to Sam Rees"),
+    ).toBeInTheDocument();
+  });
+
   it("shows no estimate lines when a job has none", async () => {
     renderJobsPage();
     await waitForJobsLoaded();

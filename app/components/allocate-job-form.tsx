@@ -24,12 +24,14 @@ export function AllocateJobForm({
   currentRiderName,
   isSubmitting,
   onSubmit,
+  emptyMessage = "No riders are currently on an active shift.",
 }: {
   shifts: ActiveShift[];
   currentShiftId: string | null;
   currentRiderName: string | null;
   isSubmitting: boolean;
   onSubmit: (shiftId: string) => Promise<void>;
+  emptyMessage?: string;
 }) {
   // The current rider's shift may have ended, so it can be missing from the list.
   const currentValue =
@@ -117,7 +119,7 @@ export function AllocateJobForm({
         }
         disabled={isSubmitting}
         error={fieldError ?? undefined}
-        emptyMessage="No riders are currently on an active shift."
+        emptyMessage={emptyMessage}
       />
       <Button type="submit" disabled={isSubmitting || shifts.length === 0}>
         Allocate rider

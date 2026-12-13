@@ -28,6 +28,7 @@ export type JobEditDraft = {
   contents: string;
   serviceAreas: string[];
   scheduledCollectionAt: string;
+  plannedRiderId: string | null;
   collection: JobLocation;
   estimatedCollectionAt: string;
   delivery: JobLocation;
@@ -84,6 +85,7 @@ export function draftFromJob(job: DeliveryJob): JobEditDraft {
     contents: job.contents,
     serviceAreas: [...job.serviceAreas],
     scheduledCollectionAt: toDateTimeLocalValue(job.scheduledCollectionAt),
+    plannedRiderId: job.plannedRider?.id ?? null,
     collection: {
       placeId: job.collection.placeId,
       address: job.collection.address,
@@ -221,6 +223,10 @@ export function draftIsDirty(job: DeliveryJob, draft: JobEditDraft): boolean {
   }
 
   if (!sameIsoLocal(job.scheduledCollectionAt, draft.scheduledCollectionAt)) {
+    return true;
+  }
+
+  if ((job.plannedRider?.id ?? null) !== (draft.plannedRiderId || null)) {
     return true;
   }
 
@@ -461,6 +467,10 @@ export function buildUpdatePayload(
         : (fromDateTimeLocalValue(draft.scheduledCollectionAt) ?? null);
   }
 
+  if ((job.plannedRider?.id ?? null) !== (draft.plannedRiderId || null)) {
+    payload.plannedRiderId = draft.plannedRiderId || null;
+  }
+
   if (Object.keys(jobDetails).length > 0) {
     payload.jobDetails = jobDetails;
   }
@@ -579,7 +589,12 @@ export function buildUpdatePayload(
     payload.delivery = delivery;
   }
 
-  if (!payload.jobDetails && !payload.collection && !payload.delivery) {
+  if (
+    !payload.jobDetails &&
+    !payload.collection &&
+    !payload.delivery &&
+    !("plannedRiderId" in payload)
+  ) {
     return { errors: { job: "Nothing to save." } };
   }
 

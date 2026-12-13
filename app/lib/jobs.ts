@@ -94,6 +94,12 @@ export type JobCancellation = {
   cancelledAt: string | null;
 };
 
+/** Directory rider named on a future job before they are on an active shift. */
+export type PlannedRider = {
+  id: string;
+  name: string;
+};
+
 export type CreateJobPayload = {
   jobType: JobType;
   /** Required when `jobType` is "milk", and must be left out otherwise. Integer ml. */
@@ -113,6 +119,10 @@ export type CreateJobPayload = {
   };
   contents: string;
   serviceAreas: string[];
+  /** Arranged collection. Omitted when the job is for today with no time. */
+  scheduledCollectionAt?: string;
+  /** Three Rings volunteer id. Only with a future `scheduledCollectionAt`. */
+  plannedRiderId?: string | null;
   estimatedCollectionAt?: string;
   estimatedDeliveryAt?: string;
 };
@@ -193,6 +203,8 @@ export type DeliveryJob = {
    * the job was created). Every role that can view jobs gets it.
    */
   scheduledCollectionAt?: string | null;
+  /** Set when a future job names a rider who is not yet on a shift. */
+  plannedRider?: PlannedRider | null;
   /**
    * A milk job that is New with no scheduled time yet: the controller still has
    * to call the mother. Only sent to roles that can create jobs, so absent for
@@ -246,6 +258,8 @@ export type JobEdit = {
 export type UpdateJobPayload = {
   revision: string;
   correctionReason?: string | null;
+  /** Three Rings volunteer id, or null to clear a planned rider. */
+  plannedRiderId?: string | null;
   jobDetails?: {
     jobType?: JobType;
     milkMillilitres?: number | null;
@@ -938,6 +952,42 @@ export function jobAttentionLabel(
 
   const scheduledAt = new Date(job.scheduledCollectionAt).getTime();
   return scheduledAt > now.getTime() ? NO_RIDER_ALLOCATED_LABEL : null;
+}
+
+/** Local calendar day as `YYYY-MM-DD` for `<input type="date">`. */
+export function todayDateInput(now: Date = new Date()): string {
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${now.getFullYear()}-${month}-${day}`;
+}
+
+/**
+ * True when `value` falls on a local calendar day after today.
+ * Accepts `YYYY-MM-DD` or an ISO timestamp.
+ */
+export function isAfterToday(
+  value: string | null | undefined,
+  now: Date = new Date(),
+): boolean {
+  if (!value) {
+    return false;
+  }
+
+  const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+  const day = dateOnly
+    ? new Date(
+        Number(dateOnly[1]),
+        Number(dateOnly[2]) - 1,
+        Number(dateOnly[3]),
+      )
+    : new Date(value);
+  if (Number.isNaN(day.getTime())) {
+    return false;
+  }
+
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const candidate = new Date(day.getFullYear(), day.getMonth(), day.getDate());
+  return candidate.getTime() > today.getTime();
 }
 
 /** Current local time as an `<input type="time">` value (HH:mm). */

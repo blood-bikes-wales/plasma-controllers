@@ -51,6 +51,7 @@ function fieldLabel(field: string): string {
     milkMillilitres: "Milk quantity",
     isBereavement: "Bereavement",
     scheduledCollectionAt: "Arranged collection",
+    plannedRider: "Assigned rider",
     "collection.location": "Collection location",
     "collection.notes": "Collection instructions",
     "collection.bloodBikeGroup": "Collection blood bike group",
