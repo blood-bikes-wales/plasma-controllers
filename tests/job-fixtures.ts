@@ -465,6 +465,7 @@ export function stubJobsFetch(
   let settings = {
     showCompletedJobs: user.settings.showCompletedJobs,
     jobListSort: user.settings.jobListSort,
+    jobListSortDirection: user.settings.jobListSortDirection,
     jobListLayout: user.settings.jobListLayout,
   };
 
@@ -509,6 +510,11 @@ export function stubJobsFetch(
           body.jobListSort === "createdAt" || body.jobListSort === "updatedAt"
             ? body.jobListSort
             : settings.jobListSort,
+        jobListSortDirection:
+          body.jobListSortDirection === "newest" ||
+          body.jobListSortDirection === "oldest"
+            ? body.jobListSortDirection
+            : settings.jobListSortDirection,
         jobListLayout:
           body.jobListLayout === "list" || body.jobListLayout === "cards"
             ? body.jobListLayout

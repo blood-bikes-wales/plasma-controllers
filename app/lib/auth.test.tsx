@@ -24,6 +24,7 @@ function AuthProbe() {
     logout,
     setShowCompletedJobs,
     setJobListSort,
+    setJobListSortDirection,
     setJobListLayout,
   } = useAuth();
 
@@ -37,6 +38,9 @@ function AuthProbe() {
       <span data-testid="job-list-sort">
         {user?.settings.jobListSort ?? ""}
       </span>
+      <span data-testid="job-list-order">
+        {user?.settings.jobListSortDirection ?? ""}
+      </span>
       <span data-testid="job-list-layout">
         {user?.settings.jobListLayout ?? ""}
       </span>
@@ -45,6 +49,12 @@ function AuthProbe() {
       </button>
       <button type="button" onClick={() => void setJobListSort("updatedAt")}>
         Sort updated
+      </button>
+      <button
+        type="button"
+        onClick={() => void setJobListSortDirection("oldest")}
+      >
+        Order oldest
       </button>
       <button type="button" onClick={() => void setJobListLayout("cards")}>
         Layout cards
@@ -192,6 +202,7 @@ describe("AuthProvider", () => {
         settings: {
           showCompletedJobs: true,
           jobListSort: "updatedAt",
+          jobListSortDirection: "oldest",
           jobListLayout: "cards",
         },
       }),
@@ -203,6 +214,7 @@ describe("AuthProvider", () => {
       expect(screen.getByTestId("show-completed")).toHaveTextContent("true");
     });
     expect(screen.getByTestId("job-list-sort")).toHaveTextContent("updatedAt");
+    expect(screen.getByTestId("job-list-order")).toHaveTextContent("oldest");
     expect(screen.getByTestId("job-list-layout")).toHaveTextContent("cards");
   });
 
@@ -227,6 +239,7 @@ describe("AuthProvider", () => {
     expect(screen.getByTestId("name")).toHaveTextContent(mockAuthUser.name);
     expect(screen.getByTestId("show-completed")).toHaveTextContent("false");
     expect(screen.getByTestId("job-list-sort")).toHaveTextContent("createdAt");
+    expect(screen.getByTestId("job-list-order")).toHaveTextContent("newest");
     expect(screen.getByTestId("job-list-layout")).toHaveTextContent("list");
   });
 
@@ -235,6 +248,7 @@ describe("AuthProvider", () => {
     let settings = {
       showCompletedJobs: false,
       jobListSort: "createdAt" as const,
+      jobListSortDirection: "newest" as const,
       jobListLayout: "list" as const,
     };
     const fetchMock = vi.fn(
@@ -249,6 +263,11 @@ describe("AuthProvider", () => {
             body.jobListSort === "updatedAt" || body.jobListSort === "createdAt"
               ? body.jobListSort
               : settings.jobListSort,
+          jobListSortDirection:
+            body.jobListSortDirection === "newest" ||
+            body.jobListSortDirection === "oldest"
+              ? body.jobListSortDirection
+              : settings.jobListSortDirection,
           jobListLayout:
             body.jobListLayout === "list" || body.jobListLayout === "cards"
               ? body.jobListLayout
@@ -292,6 +311,18 @@ describe("AuthProvider", () => {
       .at(-1);
     expect(JSON.parse(String(sortPatch?.[1]?.body))).toEqual({
       jobListSort: "updatedAt",
+    });
+
+    screen.getByRole("button", { name: "Order oldest" }).click();
+
+    await waitFor(() => {
+      expect(screen.getByTestId("job-list-order")).toHaveTextContent("oldest");
+    });
+    const orderPatch = fetchMock.mock.calls
+      .filter((call) => call[1]?.method === "PATCH")
+      .at(-1);
+    expect(JSON.parse(String(orderPatch?.[1]?.body))).toEqual({
+      jobListSortDirection: "oldest",
     });
 
     screen.getByRole("button", { name: "Layout cards" }).click();

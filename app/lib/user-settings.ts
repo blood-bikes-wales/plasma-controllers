@@ -7,6 +7,8 @@ import { apiFetch } from "~/lib/api-client";
  */
 export type JobListSort = "createdAt" | "updatedAt";
 
+export type JobListSortDirection = "newest" | "oldest";
+
 export type JobListLayout = "list" | "cards";
 
 export type UserSettings = {
@@ -14,6 +16,8 @@ export type UserSettings = {
   showCompletedJobs: boolean;
   /** How GET /jobs/{scope} orders both Active and Completed lists. */
   jobListSort: JobListSort;
+  /** Newest or oldest first for the chosen job list timestamp. */
+  jobListSortDirection: JobListSortDirection;
   /** How the Jobs board presents each job (full-width rows vs grid cards). */
   jobListLayout: JobListLayout;
 };
@@ -21,6 +25,7 @@ export type UserSettings = {
 export const DEFAULT_USER_SETTINGS: UserSettings = {
   showCompletedJobs: false,
   jobListSort: "createdAt",
+  jobListSortDirection: "newest",
   jobListLayout: "list",
 };
 
@@ -28,6 +33,12 @@ function parseJobListSort(value: unknown): JobListSort {
   return value === "createdAt" || value === "updatedAt"
     ? value
     : DEFAULT_USER_SETTINGS.jobListSort;
+}
+
+function parseJobListSortDirection(value: unknown): JobListSortDirection {
+  return value === "newest" || value === "oldest"
+    ? value
+    : DEFAULT_USER_SETTINGS.jobListSortDirection;
 }
 
 function parseJobListLayout(value: unknown): JobListLayout {
@@ -46,10 +57,12 @@ export function parseUserSettings(value: unknown): UserSettings {
     return { ...DEFAULT_USER_SETTINGS };
   }
 
-  const { showCompletedJobs, jobListSort, jobListLayout } = value as Record<
-    string,
-    unknown
-  >;
+  const {
+    showCompletedJobs,
+    jobListSort,
+    jobListSortDirection,
+    jobListLayout,
+  } = value as Record<string, unknown>;
 
   return {
     showCompletedJobs:
@@ -57,6 +70,7 @@ export function parseUserSettings(value: unknown): UserSettings {
         ? showCompletedJobs
         : DEFAULT_USER_SETTINGS.showCompletedJobs,
     jobListSort: parseJobListSort(jobListSort),
+    jobListSortDirection: parseJobListSortDirection(jobListSortDirection),
     jobListLayout: parseJobListLayout(jobListLayout),
   };
 }
@@ -80,6 +94,18 @@ export async function saveJobListSort(
   const profile = await apiFetch<{ settings?: unknown }>("/me", {
     method: "PATCH",
     body: JSON.stringify({ jobListSort }),
+  });
+
+  return parseUserSettings(profile?.settings);
+}
+
+/** PATCH /me with newest-first or oldest-first for the job list. */
+export async function saveJobListSortDirection(
+  jobListSortDirection: JobListSortDirection,
+): Promise<UserSettings> {
+  const profile = await apiFetch<{ settings?: unknown }>("/me", {
+    method: "PATCH",
+    body: JSON.stringify({ jobListSortDirection }),
   });
 
   return parseUserSettings(profile?.settings);

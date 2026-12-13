@@ -1073,6 +1073,7 @@ describe("Show all previous jobs", () => {
         settings: {
           showCompletedJobs: options.showCompletedJobs ?? false,
           jobListSort: "createdAt",
+          jobListSortDirection: "newest",
           jobListLayout: "list",
         },
       },
@@ -1385,6 +1386,7 @@ describe("Sort by", () => {
         settings: {
           showCompletedJobs: false,
           jobListSort: "updatedAt",
+          jobListSortDirection: "newest",
           jobListLayout: "list",
         },
       }),
@@ -1456,6 +1458,97 @@ describe("Sort by", () => {
       activeBefore,
     );
   });
+
+  it("orders newest first until the user chooses oldest", async () => {
+    renderJobsPage("/jobs");
+    await waitForJobsLoaded();
+
+    const order = screen.getByLabelText("Order");
+    expect(order).toHaveValue("newest");
+
+    await userEvent.click(screen.getByRole("tab", { name: /Completed/ }));
+    expect(screen.getByLabelText("Order")).toHaveValue("newest");
+  });
+
+  it("starts on oldest first when the signed-in user has saved it", async () => {
+    renderJobsPage("/jobs", {
+      fetchImpl: stubJobsFetch({
+        ...mockAuthUser,
+        settings: {
+          showCompletedJobs: false,
+          jobListSort: "createdAt",
+          jobListSortDirection: "oldest",
+          jobListLayout: "list",
+        },
+      }),
+    });
+    await waitForJobsLoaded();
+
+    expect(screen.getByLabelText("Order")).toHaveValue("oldest");
+  });
+
+  it("saves oldest first through PATCH /me, then refetches both job lists", async () => {
+    const fetchImpl = stubJobsFetch(mockAuthUser);
+    renderJobsPage("/jobs", { fetchImpl });
+    await waitForJobsLoaded();
+    const user = userEvent.setup();
+
+    const activeBefore = requestsTo(fetchImpl, "GET", "/jobs/active").length;
+    const completedBefore = requestsTo(
+      fetchImpl,
+      "GET",
+      "/jobs/completed",
+    ).length;
+
+    await user.selectOptions(screen.getByLabelText("Order"), "oldest");
+
+    await waitFor(() => {
+      expect(screen.getByLabelText("Order")).toHaveValue("oldest");
+    });
+    expect(screen.getByLabelText("Order")).toBeEnabled();
+
+    const patches = requestsTo(fetchImpl, "PATCH", "/me");
+    expect(patches).toHaveLength(1);
+    expect(JSON.parse(String(patches[0][1]?.body))).toEqual({
+      jobListSortDirection: "oldest",
+    });
+    expect(requestsTo(fetchImpl, "GET", "/jobs/active")).toHaveLength(
+      activeBefore + 1,
+    );
+    expect(requestsTo(fetchImpl, "GET", "/jobs/completed")).toHaveLength(
+      completedBefore + 1,
+    );
+
+    const calls = fetchImpl.mock.calls.map(
+      ([url, init]) => `${init?.method ?? "GET"} ${String(url)}`,
+    );
+    const patchAt = calls.findIndex((call) => call.startsWith("PATCH"));
+    expect(
+      calls.slice(patchAt + 1).some((call) => call.endsWith("/jobs/active")),
+    ).toBe(true);
+    expect(
+      calls.slice(patchAt + 1).some((call) => call.endsWith("/jobs/completed")),
+    ).toBe(true);
+  });
+
+  it("restores newest first when saving the order fails", async () => {
+    const fetchImpl = stubJobsFetch(mockAuthUser, { failSettingsSave: true });
+    renderJobsPage("/jobs", { fetchImpl });
+    await waitForJobsLoaded();
+    const user = userEvent.setup();
+    const activeBefore = requestsTo(fetchImpl, "GET", "/jobs/active").length;
+
+    await user.selectOptions(screen.getByLabelText("Order"), "oldest");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Could not save your setting.",
+    );
+    expect(screen.getByLabelText("Order")).toHaveValue("newest");
+    expect(screen.getByLabelText("Order")).toBeEnabled();
+    expect(requestsTo(fetchImpl, "GET", "/jobs/active")).toHaveLength(
+      activeBefore,
+    );
+  });
 });
 
 describe("Job layout", () => {
@@ -1502,6 +1595,7 @@ describe("Job layout", () => {
         settings: {
           showCompletedJobs: false,
           jobListSort: "createdAt",
+          jobListSortDirection: "newest",
           jobListLayout: "cards",
         },
       }),
