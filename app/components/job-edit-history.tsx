@@ -46,6 +46,7 @@ function fieldLabel(field: string): string {
     "mother.phone": "Mother's telephone",
     "mother.secondaryPhone": "Mother's second telephone",
     contents: "Contents",
+    otherContents: "Other contents",
     serviceAreas: "Service areas",
     jobType: "Job type",
     milkMillilitres: "Milk quantity",

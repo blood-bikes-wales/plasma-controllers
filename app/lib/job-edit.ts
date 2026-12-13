@@ -11,6 +11,7 @@ import type {
 } from "~/lib/jobs";
 import {
   fromDateTimeLocalValue,
+  isOtherContents,
   MAX_MILK_MILLILITRES,
   milkAmountToMillilitres,
   millilitresToMilkAmount,
@@ -26,6 +27,7 @@ export type JobEditDraft = {
   sender: JobSender;
   mother: JobMother;
   contents: string;
+  otherContents: string;
   serviceAreas: string[];
   scheduledCollectionAt: string;
   plannedRiderId: string | null;
@@ -83,6 +85,7 @@ export function draftFromJob(job: DeliveryJob): JobEditDraft {
       secondaryPhone: job.mother?.secondaryPhone ?? null,
     },
     contents: job.contents,
+    otherContents: job.otherContents ?? "",
     serviceAreas: [...job.serviceAreas],
     scheduledCollectionAt: toDateTimeLocalValue(job.scheduledCollectionAt),
     plannedRiderId: job.plannedRider?.id ?? null,
@@ -213,6 +216,10 @@ export function draftIsDirty(job: DeliveryJob, draft: JobEditDraft): boolean {
   }
 
   if (draft.contents !== job.contents) {
+    return true;
+  }
+
+  if ((job.otherContents ?? "") !== draft.otherContents.trim()) {
     return true;
   }
 
@@ -369,6 +376,11 @@ export function buildUpdatePayload(
 
   if (draft.contents.trim() === "") {
     errors.contents = "Choose the contents.";
+  } else if (
+    isOtherContents(draft.contents) &&
+    draft.otherContents.trim() === ""
+  ) {
+    errors.otherContents = "Describe the other contents.";
   }
 
   if (draft.serviceAreas.length === 0) {
@@ -452,6 +464,15 @@ export function buildUpdatePayload(
 
   if (draft.contents !== job.contents) {
     jobDetails.contents = draft.contents;
+  }
+
+  if (isOtherContents(draft.contents)) {
+    const note = draft.otherContents.trim();
+    if ((job.otherContents ?? "") !== note || draft.contents !== job.contents) {
+      jobDetails.otherContents = note;
+    }
+  } else if (job.otherContents) {
+    jobDetails.otherContents = null;
   }
 
   const areas = [...job.serviceAreas].sort().join(",");

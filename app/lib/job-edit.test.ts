@@ -59,6 +59,35 @@ describe("job edit helpers", () => {
     expect(buildUpdatePayload(baseJob, draft).payload).toBeUndefined();
   });
 
+  it("sends other contents only for the Other entry", () => {
+    const draft = draftFromJob(baseJob);
+    draft.contents = "Other";
+    draft.otherContents = "Unlabelled box";
+
+    expect(buildUpdatePayload(baseJob, draft).payload?.jobDetails).toEqual({
+      contents: "Other",
+      otherContents: "Unlabelled box",
+    });
+
+    const otherJob = {
+      ...baseJob,
+      contents: "Other",
+      otherContents: "Unlabelled box",
+    };
+    const cleared = draftFromJob(otherJob);
+    cleared.contents = "Notes";
+    expect(buildUpdatePayload(otherJob, cleared).payload?.jobDetails).toEqual({
+      contents: "Notes",
+      otherContents: null,
+    });
+
+    const missing = draftFromJob(baseJob);
+    missing.contents = "Other";
+    expect(buildUpdatePayload(baseJob, missing).errors.otherContents).toMatch(
+      /Describe the other contents/,
+    );
+  });
+
   it("builds a partial payload for changed fields only", () => {
     const draft = draftFromJob(baseJob);
     draft.contents = "Medical samples";

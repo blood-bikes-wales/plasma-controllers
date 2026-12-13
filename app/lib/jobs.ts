@@ -53,6 +53,11 @@ export type JobType = "standard" | "milk";
 
 export const JOB_TYPES: readonly JobType[] = ["standard", "milk"];
 
+/** True only for the catalog entry named Other, not names that merely contain it. */
+export function isOtherContents(name: string | null | undefined): boolean {
+  return (name ?? "").trim().toLowerCase() === "other";
+}
+
 /**
  * Upper limit for millilitres on one milk job (100 L). Mirrors
  * `App\Enums\JobType::MAX_MILK_MILLILITRES` in plasma-api. Keep the two in step.
@@ -118,6 +123,8 @@ export type CreateJobPayload = {
     bloodBikeGroupId?: string | null;
   };
   contents: string;
+  /** Required when `contents` is exactly "Other". */
+  otherContents?: string | null;
   serviceAreas: string[];
   /** Arranged collection. Omitted when the job is for today with no time. */
   scheduledCollectionAt?: string;
@@ -188,6 +195,8 @@ export type DeliveryJob = {
   collection: JobLocation;
   delivery: JobLocation;
   contents: string;
+  /** Free-text description when `contents` is "Other". */
+  otherContents?: string | null;
   serviceAreas: string[];
   /** Controller's estimate, not the recorded collection time. */
   estimatedCollectionAt?: string | null;
@@ -267,6 +276,7 @@ export type UpdateJobPayload = {
     sender?: JobSender;
     mother?: JobMother | null;
     contents?: string;
+    otherContents?: string | null;
     serviceAreas?: string[];
     scheduledCollectionAt?: string | null;
   };

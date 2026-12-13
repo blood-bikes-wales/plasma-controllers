@@ -44,6 +44,7 @@ import {
   fetchJobById,
   isAfterToday,
   isJobEditConflict,
+  isOtherContents,
   jobErrorMessage,
   type MilkUnit,
   milkAmountToMillilitres,
@@ -644,7 +645,13 @@ export default function JobEditPage() {
               "w-full rounded-xl border border-bb-gray-300 bg-bb-white px-3 dark:border-bb-gray-600 dark:bg-card",
             )}
             value={draft.contents}
-            onChange={(event) => patchDraft({ contents: event.target.value })}
+            onChange={(event) => {
+              const contents = event.target.value;
+              patchDraft({
+                contents,
+                ...(isOtherContents(contents) ? {} : { otherContents: "" }),
+              });
+            }}
           >
             {[
               draft.contents,
@@ -657,6 +664,22 @@ export default function JobEditPage() {
           </select>
           <FieldError message={fieldErrors.contents} />
         </div>
+        {isOtherContents(draft.contents) ? (
+          <div className="space-y-2">
+            <Label htmlFor="other-contents" className={LABEL_CLASS}>
+              Describe the contents
+            </Label>
+            <Input
+              id="other-contents"
+              className={INPUT_CLASS}
+              value={draft.otherContents}
+              onChange={(event) =>
+                patchDraft({ otherContents: event.target.value })
+              }
+            />
+            <FieldError message={fieldErrors.otherContents} />
+          </div>
+        ) : null}
 
         <fieldset className="space-y-2">
           <legend className={LABEL_CLASS}>Service areas</legend>

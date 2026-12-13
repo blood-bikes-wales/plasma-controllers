@@ -1439,6 +1439,21 @@ describe("Job detail location notes", () => {
     expect(await screen.findByText("Assigned to Sam Rees")).toBeInTheDocument();
   });
 
+  it("shows the free-text note for Other contents", async () => {
+    renderJobDetail({
+      active: [
+        {
+          ...baseJob,
+          contents: "Other",
+          otherContents: "Unlabelled box",
+        },
+      ],
+    });
+
+    expect(await screen.findByText("Unlabelled box")).toBeInTheDocument();
+    expect(screen.getAllByText(/Other/).length).toBeGreaterThan(0);
+  });
+
   it("hides the note lines when the notes are null or absent", async () => {
     renderJobDetail({
       active: [

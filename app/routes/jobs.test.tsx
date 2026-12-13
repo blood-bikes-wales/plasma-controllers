@@ -935,6 +935,30 @@ describe("JobsPage", () => {
     ).toBeInTheDocument();
   });
 
+  it("shows the free-text note beside Other contents", async () => {
+    const [first, ...rest] = mockActiveJobs;
+    renderJobsPage("/jobs", {
+      fetchImpl: stubJobsFetch(
+        { ...mockAuthUser, roles: [Role.Controller] },
+        {
+          active: [
+            {
+              ...first,
+              contents: "Other",
+              otherContents: "Unlabelled box",
+            },
+            ...rest,
+          ],
+        },
+      ),
+    });
+    await waitForJobsLoaded();
+
+    expect(
+      within(jobCard(/JB-1042/i)).getByText("Other — Unlabelled box"),
+    ).toBeInTheDocument();
+  });
+
   it("shows no estimate lines when a job has none", async () => {
     renderJobsPage();
     await waitForJobsLoaded();

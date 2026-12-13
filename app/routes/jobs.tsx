@@ -296,6 +296,9 @@ function JobSummaryBody({
                 <span>
                   <span className="font-semibold">Contents: </span>
                   {contents}
+                  {job.otherContents?.trim()
+                    ? ` — ${job.otherContents.trim()}`
+                    : ""}
                 </span>
               </p>
             ) : null}
