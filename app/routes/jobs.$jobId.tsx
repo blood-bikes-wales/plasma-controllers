@@ -1117,7 +1117,14 @@ export default function JobDetailPage() {
               <BereavementBadge job={job} />
             </div>
             <dl className="space-y-4">
-              <DetailRow label="Contents">{job.contents}</DetailRow>
+              <DetailRow label="Contents">
+                <span>
+                  {job.contents}
+                  {job.otherContents?.trim() ? (
+                    <span className="block">{job.otherContents.trim()}</span>
+                  ) : null}
+                </span>
+              </DetailRow>
               <DetailRow label="Rider">
                 {job.allocatedRider?.name ?? "Not assigned"}
               </DetailRow>
@@ -1181,7 +1188,12 @@ export default function JobDetailPage() {
           <div className="flex gap-3 rounded-bb-card bg-bb-status-active-bg px-4 py-3 text-base text-bb-status-active-text dark:bg-bb-navy-light/20 dark:text-blue-100">
             <Package className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
             <div>
-              <p className="font-semibold">{job.contents}</p>
+              <p className="font-semibold">
+                {job.contents}
+                {job.otherContents?.trim()
+                  ? ` — ${job.otherContents.trim()}`
+                  : ""}
+              </p>
               {job.allocatedRider ? (
                 <p>
                   <span className="font-medium">Allocated rider:</span>{" "}

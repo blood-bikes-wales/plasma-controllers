@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "~/lib/api-client";
@@ -379,6 +385,50 @@ describe("NewJobForm", () => {
       ...DELIVERY,
       bloodBikeGroupId: "group-2",
     });
+  });
+
+  it("requires a description when contents is Other and omits it otherwise", async () => {
+    const user = userEvent.setup();
+    const createJob = vi.fn(async (_payload: CreateJobPayload) => CREATED_JOB);
+    const contents = [
+      ...mockJobContents,
+      { id: "content-other", name: "Other" },
+    ];
+
+    render(
+      <NewJobForm
+        serviceAreas={mockServiceAreas}
+        jobContents={contents}
+        bloodBikeGroups={mockBloodBikeGroups}
+        onCancel={() => {}}
+        placesLookup={stubLookup()}
+        createJob={createJob}
+      />,
+    );
+
+    await fillRequiredFields(user);
+    const contentsInput = screen.getByLabelText("Contents");
+    await user.click(
+      within(contentsInput.parentElement as HTMLElement).getByRole("button", {
+        name: "Change",
+      }),
+    );
+    await chooseContents(user, "Other");
+    await user.click(screen.getByRole("button", { name: "Create job" }));
+    expectErrorText("Describe the other contents");
+    expect(createJob).not.toHaveBeenCalled();
+
+    await user.type(
+      screen.getByLabelText("Describe the contents"),
+      "Unlabelled box",
+    );
+    await user.click(screen.getByRole("button", { name: "Create job" }));
+
+    await waitFor(() => {
+      expect(createJob).toHaveBeenCalledTimes(1);
+    });
+    expect(createJob.mock.calls[0][0].otherContents).toBe("Unlabelled box");
+    expect(createJob.mock.calls[0][0].contents).toBe("Other");
   });
 
   it("sends a future collection and an optional planned rider", async () => {

@@ -33,6 +33,7 @@ import {
   type DeliveryJob,
   formatMilkQuantity,
   isAfterToday,
+  isOtherContents,
   jobErrorMessage,
   MAX_MILK_MILLILITRES,
   type MilkUnit,
@@ -186,6 +187,10 @@ const newJobBaseSchema = z.object({
   estimatedCollection: estimatedTimeSchema,
   estimatedDelivery: estimatedTimeSchema,
   contents: z.string().trim().min(1, "Choose the contents"),
+  otherContents: z
+    .string()
+    .trim()
+    .max(500, "Description must be 500 characters or fewer"),
   serviceAreas: z.array(z.string()).min(1, "Choose at least one service area"),
   ...milkFieldsSchema.shape,
 });
@@ -259,9 +264,27 @@ function validateCollectionSchedule(
   }
 }
 
+function validateOtherContents(
+  form: z.infer<typeof newJobBaseSchema>,
+  ctx: z.RefinementCtx,
+) {
+  if (!isOtherContents(form.contents)) {
+    return;
+  }
+
+  if (form.otherContents.trim() === "") {
+    ctx.addIssue({
+      code: "custom",
+      path: ["otherContents"],
+      message: "Describe the other contents",
+    });
+  }
+}
+
 const newJobFormSchema = newJobBaseSchema
   .superRefine(validateTypeFields)
-  .superRefine(validateCollectionSchedule);
+  .superRefine(validateCollectionSchedule)
+  .superRefine(validateOtherContents);
 
 type NewJobFormState = z.input<typeof newJobFormSchema>;
 
@@ -288,6 +311,7 @@ const EMPTY_FORM: NewJobFormState = {
   estimatedCollection: "",
   estimatedDelivery: "",
   contents: "",
+  otherContents: "",
   serviceAreas: [],
 };
 
@@ -725,6 +749,9 @@ function payloadFromForm(
       form.deliveryBloodBikeGroupId,
     ),
     contents: form.contents,
+    ...(isOtherContents(form.contents)
+      ? { otherContents: form.otherContents.trim() }
+      : {}),
     serviceAreas: form.serviceAreas,
     ...(scheduledCollectionAt ? { scheduledCollectionAt } : {}),
     ...(isAfterToday(form.collectionDate) && form.plannedRiderId
@@ -766,6 +793,7 @@ const FIELD_ORDER = [
   "senderOrganisation",
   "jobType",
   "contents",
+  "otherContents",
   "milkAmount",
   "isBereavement",
   "collection",
@@ -791,6 +819,7 @@ const FIELD_TARGET_IDS: Record<string, string> = {
   senderOrganisation: "organisation",
   jobType: "job-type-standard",
   contents: "contents",
+  otherContents: "other-contents",
   milkAmount: "milk-amount",
   isBereavement: "milk-bereavement",
   collection: "collection-location",
@@ -1632,7 +1661,13 @@ export function NewJobForm({
                 id="contents"
                 label="Contents"
                 value={form.contents || null}
-                onChange={(value) => updateField("contents", value ?? "")}
+                onChange={(value) => {
+                  const next = value ?? "";
+                  updateField("contents", next);
+                  if (!isOtherContents(next)) {
+                    updateField("otherContents", "");
+                  }
+                }}
                 options={(jobContents ?? []).map((entry) => ({
                   value: entry.name,
                   label: entry.name,
@@ -1649,6 +1684,22 @@ export function NewJobForm({
                     : undefined
                 }
               />
+              {isOtherContents(form.contents) ? (
+                <div className="space-y-2">
+                  <Label htmlFor="other-contents">Describe the contents</Label>
+                  <Input
+                    id="other-contents"
+                    value={form.otherContents}
+                    onChange={(event) =>
+                      updateField("otherContents", event.target.value)
+                    }
+                    aria-invalid={!!errors.otherContents}
+                    className="h-11 text-base dark:bg-input/30"
+                    placeholder="What is being moved?"
+                  />
+                  <FieldError message={errors.otherContents} />
+                </div>
+              ) : null}
               {contentsError ? (
                 <div className="flex flex-wrap items-center gap-3">
                   <p

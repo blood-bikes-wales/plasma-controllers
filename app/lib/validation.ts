@@ -63,6 +63,8 @@ const API_FIELD_MAP: Record<string, string> = {
   estimatedCollectionAt: "estimatedCollection",
   estimatedDeliveryAt: "estimatedDelivery",
   contents: "contents",
+  otherContents: "otherContents",
+  "jobDetails.otherContents": "otherContents",
   jobType: "jobType",
   milkMillilitres: "milkAmount",
   milkAmount: "milkAmount",
