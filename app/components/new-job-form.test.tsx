@@ -12,6 +12,7 @@ import {
   recentLocations,
   SAVED_LOCATIONS_KEY,
 } from "~/lib/saved-locations";
+import { fetchVolunteers } from "~/lib/shifts";
 import { mockJobContents } from "../../tests/job-content-fixtures";
 import { mockServiceAreas } from "../../tests/service-area-fixtures";
 import { NewJobForm } from "./new-job-form";
@@ -24,6 +25,13 @@ vi.mock("~/lib/job-contents", async (importOriginal) => ({
 vi.mock("~/lib/blood-bike-groups", async (importOriginal) => ({
   ...(await importOriginal<typeof import("~/lib/blood-bike-groups")>()),
   fetchBloodBikeGroups: vi.fn().mockResolvedValue([]),
+}));
+
+vi.mock("~/lib/shifts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("~/lib/shifts")>()),
+  fetchVolunteers: vi
+    .fn()
+    .mockResolvedValue([{ id: "200002", name: "Sam Rees", areas: ["E"] }]),
 }));
 
 const mockBloodBikeGroups = [
@@ -371,6 +379,43 @@ describe("NewJobForm", () => {
       ...DELIVERY,
       bloodBikeGroupId: "group-2",
     });
+  });
+
+  it("sends a future collection and an optional planned rider", async () => {
+    const user = userEvent.setup();
+    const createJob = vi.fn(async (_payload: CreateJobPayload) => CREATED_JOB);
+
+    render(
+      <NewJobForm
+        serviceAreas={mockServiceAreas}
+        jobContents={mockJobContents}
+        bloodBikeGroups={mockBloodBikeGroups}
+        onCancel={() => {}}
+        placesLookup={stubLookup()}
+        createJob={createJob}
+      />,
+    );
+
+    await fillRequiredFields(user);
+    fireEvent.change(screen.getByLabelText("Collection date"), {
+      target: { value: "2099-01-15" },
+    });
+    fireEvent.change(await screen.findByLabelText("Collection time"), {
+      target: { value: "09:30" },
+    });
+    await user.click(screen.getByLabelText("Assigned rider (optional)"));
+    await user.click(await screen.findByRole("option", { name: "Sam Rees" }));
+    await user.click(screen.getByRole("button", { name: "Create job" }));
+
+    await waitFor(() => {
+      expect(createJob).toHaveBeenCalledTimes(1);
+    });
+    const [payload] = createJob.mock.calls[0];
+    expect(payload.plannedRiderId).toBe("200002");
+    expect(payload.scheduledCollectionAt).toBe(
+      new Date(2099, 0, 15, 9, 30).toISOString(),
+    );
+    expect(fetchVolunteers).toHaveBeenCalled();
   });
 
   it("does not ask for or send a rider, shift or allocation when creating a job", async () => {

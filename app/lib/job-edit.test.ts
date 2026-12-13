@@ -79,6 +79,27 @@ describe("job edit helpers", () => {
     });
   });
 
+  it("sends a planned rider only when the assignment changes", () => {
+    const draft = draftFromJob(baseJob);
+    draft.scheduledCollectionAt = "2026-12-20T09:30";
+    draft.plannedRiderId = "200002";
+
+    const result = buildUpdatePayload(baseJob, draft);
+    expect(result.payload?.jobDetails?.scheduledCollectionAt).toBeTruthy();
+    expect(result.payload?.plannedRiderId).toBe("200002");
+
+    const named = {
+      ...baseJob,
+      plannedRider: { id: "200002", name: "Sam Rees" },
+    };
+    const cleared = draftFromJob(named);
+    cleared.plannedRiderId = null;
+    expect(buildUpdatePayload(named, cleared).payload).toEqual({
+      revision: "rev-1",
+      plannedRiderId: null,
+    });
+  });
+
   it("sets and clears blood bike group handoffs independently of place", () => {
     const withGroup: DeliveryJob = {
       ...baseJob,

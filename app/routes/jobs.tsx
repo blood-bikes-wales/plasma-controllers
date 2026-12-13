@@ -224,6 +224,11 @@ function JobSummaryBody({
           !isCards && "md:flex-row md:items-start md:gap-8",
         )}
       >
+        {job.plannedRider && !job.allocatedRider ? (
+          <p className="text-base text-bb-gray-700">
+            Assigned to {job.plannedRider.name}
+          </p>
+        ) : null}
         <JobStop
           label="Collect from"
           address={collectionAddress}

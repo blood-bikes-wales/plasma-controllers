@@ -42,6 +42,7 @@ import {
   type BloodBikeGroupRef,
   type DeliveryJob,
   fetchJobById,
+  isAfterToday,
   isJobEditConflict,
   jobErrorMessage,
   type MilkUnit,
@@ -50,6 +51,7 @@ import {
   updateDeliveryJob,
 } from "~/lib/jobs";
 import { fetchServiceAreas, type ServiceAreaOption } from "~/lib/service-areas";
+import { fetchVolunteers, type RiderOption } from "~/lib/shifts";
 import { cn } from "~/lib/utils";
 
 import type { Route } from "./+types/jobs.$jobId.edit";
@@ -122,6 +124,28 @@ function BloodBikeGroupField({
   );
 }
 
+function riderOptions(
+  volunteers: RiderOption[],
+  job: DeliveryJob | null,
+  selectedId: string | null,
+): { value: string; label: string }[] {
+  const options = volunteers.map((rider) => ({
+    value: rider.id,
+    label: rider.name,
+  }));
+  const current = job?.plannedRider;
+  if (
+    selectedId &&
+    current &&
+    current.id === selectedId &&
+    !options.some((option) => option.value === current.id)
+  ) {
+    options.unshift({ value: current.id, label: current.name });
+  }
+
+  return options;
+}
+
 export default function JobEditPage() {
   const { jobId = "" } = useParams();
   const [searchParams] = useSearchParams();
@@ -137,6 +161,7 @@ export default function JobEditPage() {
   const [bloodBikeGroups, setBloodBikeGroups] = useState<
     BloodBikeGroupOption[]
   >([]);
+  const [volunteers, setVolunteers] = useState<RiderOption[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -150,17 +175,19 @@ export default function JobEditPage() {
   const deliveryId = useId();
 
   const load = useCallback(async () => {
-    const [nextJob, areas, contents, groups] = await Promise.all([
+    const [nextJob, areas, contents, groups, riders] = await Promise.all([
       fetchJobById(jobId),
       fetchServiceAreas(),
       fetchJobContents(),
       fetchBloodBikeGroups(),
+      fetchVolunteers().catch(() => [] as RiderOption[]),
     ]);
     setJob(nextJob);
     setDraft(nextJob ? draftFromJob(nextJob) : null);
     setServiceAreas(areas);
     setContentsOptions(contents.map((entry) => entry.name));
     setBloodBikeGroups(selectableBloodBikeGroups(groups));
+    setVolunteers(riders);
   }, [jobId]);
 
   useEffect(() => {
@@ -679,6 +706,19 @@ export default function JobEditPage() {
             }
           />
         </div>
+        {isAfterToday(draft.scheduledCollectionAt) || draft.plannedRiderId ? (
+          <SearchableSelectField
+            id="edit-planned-rider"
+            label="Assigned rider (optional)"
+            hint="Any rider. They do not need to be logged on until the collection day."
+            value={draft.plannedRiderId}
+            onChange={(value) => patchDraft({ plannedRiderId: value })}
+            options={riderOptions(volunteers, job, draft.plannedRiderId)}
+            placeholder="No rider assigned"
+            changeLabel="Clear"
+            error={fieldErrors.plannedRiderId}
+          />
+        ) : null}
       </section>
 
       <section

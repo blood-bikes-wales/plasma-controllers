@@ -1426,6 +1426,19 @@ describe("Job detail location notes", () => {
     expect(screen.getByText("Handover with Northumbria")).toBeInTheDocument();
   });
 
+  it("shows the planned rider when the job is not allocated", async () => {
+    renderJobDetail({
+      active: [
+        {
+          ...baseJob,
+          plannedRider: { id: "200002", name: "Sam Rees" },
+        },
+      ],
+    });
+
+    expect(await screen.findByText("Assigned to Sam Rees")).toBeInTheDocument();
+  });
+
   it("hides the note lines when the notes are null or absent", async () => {
     renderJobDetail({
       active: [
