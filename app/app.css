@@ -153,6 +153,8 @@
     @apply border-border outline-ring/50;
   }
   html {
+    /* User text-size preference (AuthProvider sets --plasma-font-scale). */
+    font-size: calc(16px * var(--plasma-font-scale, 1));
     @apply font-sans;
   }
   body {

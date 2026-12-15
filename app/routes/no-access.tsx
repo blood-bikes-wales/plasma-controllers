@@ -19,7 +19,7 @@ export default function NoAccessPage() {
           className="size-16"
         />
         <div className="flex flex-col gap-2">
-          <h1 className="text-[28px] font-extrabold text-bb-gray-900">
+          <h1 className="text-[1.75rem] font-extrabold text-bb-gray-900">
             You don’t have access to Plasma
           </h1>
           <p className="text-base font-medium text-bb-gray-700">

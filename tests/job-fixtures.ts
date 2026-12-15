@@ -467,6 +467,7 @@ export function stubJobsFetch(
     jobListSort: user.settings.jobListSort,
     jobListSortDirection: user.settings.jobListSortDirection,
     jobListLayout: user.settings.jobListLayout,
+    fontScale: user.settings.fontScale,
   };
 
   function allKnownJobs(): DeliveryJob[] {
@@ -519,6 +520,13 @@ export function stubJobsFetch(
           body.jobListLayout === "list" || body.jobListLayout === "cards"
             ? body.jobListLayout
             : settings.jobListLayout,
+        fontScale:
+          body.fontScale === "small" ||
+          body.fontScale === "default" ||
+          body.fontScale === "large" ||
+          body.fontScale === "extraLarge"
+            ? body.fontScale
+            : settings.fontScale,
       };
       return jsonResponse({ ...user, settings });
     }

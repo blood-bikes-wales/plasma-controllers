@@ -1075,6 +1075,7 @@ describe("Show all previous jobs", () => {
           jobListSort: "createdAt",
           jobListSortDirection: "newest",
           jobListLayout: "list",
+          fontScale: "default",
         },
       },
       {
@@ -1388,6 +1389,7 @@ describe("Sort by", () => {
           jobListSort: "updatedAt",
           jobListSortDirection: "newest",
           jobListLayout: "list",
+          fontScale: "default",
         },
       }),
     });
@@ -1479,6 +1481,7 @@ describe("Sort by", () => {
           jobListSort: "createdAt",
           jobListSortDirection: "oldest",
           jobListLayout: "list",
+          fontScale: "default",
         },
       }),
     });
@@ -1597,6 +1600,7 @@ describe("Job layout", () => {
           jobListSort: "createdAt",
           jobListSortDirection: "newest",
           jobListLayout: "cards",
+          fontScale: "default",
         },
       }),
     });

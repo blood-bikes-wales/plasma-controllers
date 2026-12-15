@@ -1,4 +1,4 @@
-import { CircleUser, LogOut, RefreshCw } from "lucide-react";
+import { CircleUser, LogOut, RefreshCw, Type } from "lucide-react";
 import { useNavigate } from "react-router";
 
 import { StatusBadge } from "~/components/status-badge";
@@ -9,11 +9,24 @@ import {
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "~/components/ui/dropdown-menu";
 import { useAuth } from "~/lib/auth";
 import { primaryRoleLabel, roleLabel } from "~/lib/roles";
+import {
+  FONT_SCALE_LABELS,
+  FONT_SCALE_OPTIONS,
+  type FontScale,
+} from "~/lib/user-settings";
+
+const MENU_ITEM_CLASS =
+  "min-h-11 gap-2 px-2 py-2.5 text-base sm:min-h-0 sm:py-1.5 sm:text-sm";
 
 function emailLocalPart(email: string): string {
   const at = email.indexOf("@");
@@ -24,7 +37,7 @@ function emailLocalPart(email: string): string {
 }
 
 export function UserMenu() {
-  const { user, activeRole, logout } = useAuth();
+  const { user, activeRole, logout, setFontScale } = useAuth();
   const navigate = useNavigate();
 
   const displayName = user?.name ?? "Controller";
@@ -33,6 +46,7 @@ export function UserMenu() {
     ? roleLabel(activeRole)
     : primaryRoleLabel(user?.roles);
   const canChangeRole = (user?.roles.length ?? 0) > 1;
+  const fontScale = user?.settings.fontScale ?? "default";
 
   return (
     <DropdownMenu>
@@ -66,18 +80,46 @@ export function UserMenu() {
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuItem
-          className="min-h-11 gap-2 px-2 py-2.5 text-base sm:min-h-0 sm:py-1.5 sm:text-sm"
+          className={MENU_ITEM_CLASS}
           disabled={!canChangeRole}
           onClick={() => navigate("/select-role")}
         >
           <RefreshCw className="size-5 sm:size-4" strokeWidth={1.75} />
           Change Role
         </DropdownMenuItem>
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger className={MENU_ITEM_CLASS}>
+            <Type className="size-5 sm:size-4" strokeWidth={1.75} />
+            Text size
+          </DropdownMenuSubTrigger>
+          <DropdownMenuSubContent>
+            <DropdownMenuRadioGroup
+              value={fontScale}
+              onValueChange={(value) => {
+                if (
+                  value === "small" ||
+                  value === "default" ||
+                  value === "large" ||
+                  value === "extraLarge"
+                ) {
+                  void setFontScale(value);
+                }
+              }}
+            >
+              {FONT_SCALE_OPTIONS.map((option: FontScale) => (
+                <DropdownMenuRadioItem
+                  key={option}
+                  value={option}
+                  className={MENU_ITEM_CLASS}
+                >
+                  {FONT_SCALE_LABELS[option]}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
         <DropdownMenuSeparator />
-        <DropdownMenuItem
-          className="min-h-11 gap-2 px-2 py-2.5 text-base sm:min-h-0 sm:py-1.5 sm:text-sm"
-          onClick={logout}
-        >
+        <DropdownMenuItem className={MENU_ITEM_CLASS} onClick={logout}>
           <LogOut className="size-5 sm:size-4" strokeWidth={1.75} />
           Sign out
         </DropdownMenuItem>

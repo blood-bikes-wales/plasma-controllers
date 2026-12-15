@@ -662,7 +662,9 @@ export default function JobsPage() {
     <div className="mx-auto max-w-7xl space-y-6">
       <header className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="space-y-1">
-          <h1 className="text-[28px] font-extrabold text-bb-gray-900">Jobs</h1>
+          <h1 className="text-[1.75rem] font-extrabold text-bb-gray-900">
+            Jobs
+          </h1>
           <p className="text-base text-bb-gray-700">
             See what needs doing and keep each job moving.
           </p>

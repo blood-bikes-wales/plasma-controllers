@@ -17,6 +17,7 @@ import {
 afterEach(() => {
   clearAuthToken();
   clearActiveRole();
+  document.documentElement.style.removeProperty("--plasma-font-scale");
   vi.unstubAllGlobals();
 });
 
@@ -87,8 +88,85 @@ describe("UserMenu", () => {
       screen.getByRole("menuitem", { name: "Change Role" }),
     ).toBeInTheDocument();
     expect(
+      screen.getByRole("menuitem", { name: "Text size" }),
+    ).toBeInTheDocument();
+    expect(
       screen.getByRole("menuitem", { name: "Sign out" }),
     ).toBeInTheDocument();
+  });
+
+  it("saves a chosen text size through PATCH /me", async () => {
+    setAuthToken("test-token");
+    let settings = { ...mockAuthUser.settings };
+    const fetchMock = vi.fn(
+      async (_input: RequestInfo | URL, init?: RequestInit) => {
+        if (init?.method === "PATCH") {
+          const body = init.body ? JSON.parse(String(init.body)) : {};
+          if (
+            body.fontScale === "small" ||
+            body.fontScale === "default" ||
+            body.fontScale === "large" ||
+            body.fontScale === "extraLarge"
+          ) {
+            settings = { ...settings, fontScale: body.fontScale };
+          }
+        }
+        return new Response(JSON.stringify({ ...mockAuthUser, settings }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      },
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const router = createMemoryRouter(
+      [
+        {
+          element: (
+            <AuthProvider>
+              <Outlet />
+            </AuthProvider>
+          ),
+          children: [
+            { path: "/", element: <UserMenu /> },
+            { path: "/login", element: <div>Login page</div> },
+            { path: "/select-role", element: <div>Select role page</div> },
+          ],
+        },
+      ],
+      { initialEntries: ["/"] },
+    );
+
+    const user = userEvent.setup();
+    render(<RouterProvider router={router} />);
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", { name: "Open user menu" }),
+      ).toBeInTheDocument();
+    });
+
+    await openUserMenu(user);
+    // Base UI submenus are awkward to open with pointer events in jsdom;
+    // keyboard opens the nested radio group reliably.
+    await user.keyboard("{ArrowDown}{ArrowDown}{ArrowRight}");
+
+    const largeOption = await screen.findByRole("menuitemradio", {
+      name: "Large",
+    });
+    await user.click(largeOption);
+
+    await waitFor(() => {
+      const patch = fetchMock.mock.calls.find(
+        (call) => call[1]?.method === "PATCH",
+      );
+      expect(JSON.parse(String(patch?.[1]?.body))).toEqual({
+        fontScale: "large",
+      });
+    });
+    expect(
+      document.documentElement.style.getPropertyValue("--plasma-font-scale"),
+    ).toBe("1.25");
   });
 
   it("shows the primary role from /me in the badge", async () => {

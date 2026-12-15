@@ -459,7 +459,7 @@ export default function ShiftsPage() {
         <header className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0 space-y-2">
             <div className="flex flex-wrap items-center gap-3">
-              <h1 className="text-[28px] font-extrabold text-bb-gray-900 dark:text-bb-gray-100">
+              <h1 className="text-[1.75rem] font-extrabold text-bb-gray-900 dark:text-bb-gray-100">
                 Shifts
               </h1>
               <Badge className="bg-bb-status-active-bg text-bb-status-active-text dark:bg-bb-navy-light/30 dark:text-blue-200">

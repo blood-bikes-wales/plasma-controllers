@@ -145,7 +145,7 @@ Blood Bikes Wales uses the native system font stack on all platforms. This ensur
 | :-------------------- | :---------- | :--------------- | :------------------------------------ | :--------------------------- |
 | **Splash Title**      | 36px        | 800 Black        | White `#FFFFFF`                       | Letter-spacing -0.5          |
 | **Splash Subtitle**   | 20px        | 400              | White `#FFFFFF`                       | Uppercase, letter-spacing 2  |
-| **Screen Title**      | 28px        | 800 Black        | Gray 900 `#111827`                    | Main page headings           |
+| **Screen Title**      | 28px (1.75rem) | 800 Black     | Gray 900 `#111827`                    | Main page headings (rem so user text-size preference scales them) |
 | **Section Heading**   | 17–24px     | 700–800          | Gray 900 `#111827`                    | Card and section titles      |
 | **Body Text**         | 15–16px     | 500–600 Medium   | Gray 900 `#111827`                    | Main readable content        |
 | **Labels / Captions** | 13–14px     | 500 Medium       | Gray 500 `#6B7280`                    | Field labels, secondary info |

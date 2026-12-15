@@ -975,7 +975,7 @@ export default function JobDetailPage() {
 
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="font-mono text-[28px] font-extrabold text-bb-gray-900 dark:text-bb-gray-100">
+          <h1 className="font-mono text-[1.75rem] font-extrabold text-bb-gray-900 dark:text-bb-gray-100">
             {reference}
           </h1>
           {createdLabel ? (

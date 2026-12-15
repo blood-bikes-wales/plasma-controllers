@@ -366,7 +366,7 @@ export default function JobEditPage() {
       </div>
 
       <header className="space-y-1">
-        <h1 className="text-[28px] font-extrabold text-bb-gray-900 dark:text-bb-gray-100">
+        <h1 className="text-[1.75rem] font-extrabold text-bb-gray-900 dark:text-bb-gray-100">
           Edit {job.reference}
         </h1>
         <p className="text-base text-bb-gray-600 dark:text-bb-gray-300">
