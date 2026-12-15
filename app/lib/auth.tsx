@@ -18,10 +18,13 @@ import { clearAuthToken, getAuthToken, setAuthToken } from "~/lib/auth-token";
 import { postAuthPath } from "~/lib/capabilities";
 import { parseRoles, type Role } from "~/lib/roles";
 import {
+  applyFontScale,
+  type FontScale,
   type JobListLayout,
   type JobListSort,
   type JobListSortDirection,
   parseUserSettings,
+  saveFontScale,
   saveJobListLayout,
   saveJobListSort,
   saveJobListSortDirection,
@@ -70,6 +73,12 @@ type AuthContextValue = {
    * `user.settings` once accepted. Rejects (leaving `user` untouched) on failure.
    */
   setJobListLayout: (layout: JobListLayout) => Promise<void>;
+  /**
+   * Applies the text size immediately, then saves it through PATCH /me and
+   * updates `user.settings` once accepted. Rejects (reverting the applied
+   * scale to the previous setting) when the save fails.
+   */
+  setFontScale: (fontScale: FontScale) => Promise<void>;
   setActiveRole: (role: Role) => void;
 };
 
@@ -122,6 +131,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const applyAuthenticatedUser = useCallback((nextUser: AuthUser) => {
     const nextRole = resolveActiveRole(nextUser.roles, getStoredActiveRole());
+    applyFontScale(nextUser.settings.fontScale);
     setUser(nextUser);
     setActiveRoleState(nextRole);
     setStatus("authenticated");
@@ -135,6 +145,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const clearSession = useCallback(() => {
     clearAuthToken();
     clearStoredActiveRole();
+    applyFontScale("default");
     setUser(null);
     setActiveRoleState(null);
     setStatus("unauthenticated");
@@ -224,6 +235,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser((current) => (current ? { ...current, settings } : current));
   }, []);
 
+  const setFontScale = useCallback(
+    async (fontScale: FontScale) => {
+      const previous = user?.settings.fontScale ?? "default";
+      applyFontScale(fontScale);
+      try {
+        const settings = await saveFontScale(fontScale);
+        applyFontScale(settings.fontScale);
+        setUser((current) => (current ? { ...current, settings } : current));
+      } catch (error) {
+        applyFontScale(previous);
+        throw error;
+      }
+    },
+    [user?.settings.fontScale],
+  );
+
   const destination = useMemo(
     () => postAuthPath(user?.roles ?? [], activeRole),
     [user, activeRole],
@@ -242,6 +269,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setJobListSort,
       setJobListSortDirection,
       setJobListLayout,
+      setFontScale,
       setActiveRole,
     }),
     [
@@ -256,6 +284,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setJobListSort,
       setJobListSortDirection,
       setJobListLayout,
+      setFontScale,
       setActiveRole,
     ],
   );

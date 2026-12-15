@@ -1522,7 +1522,7 @@ export function NewJobForm({
           Back to jobs
         </button>
         <div className="space-y-1">
-          <h1 className="text-[28px] font-extrabold text-bb-navy dark:text-bb-gray-100">
+          <h1 className="text-[1.75rem] font-extrabold text-bb-navy dark:text-bb-gray-100">
             New job
           </h1>
           <p className="text-base text-bb-gray-600 dark:text-bb-gray-300">

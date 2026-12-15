@@ -17,6 +17,7 @@ export const mockAuthUser: AuthUser = {
     jobListSort: "createdAt",
     jobListSortDirection: "newest",
     jobListLayout: "list",
+    fontScale: "default",
   },
 };
 

@@ -13,6 +13,7 @@ import {
 afterEach(() => {
   clearAuthToken();
   clearActiveRole();
+  document.documentElement.style.removeProperty("--plasma-font-scale");
   vi.unstubAllGlobals();
 });
 
@@ -26,6 +27,7 @@ function AuthProbe() {
     setJobListSort,
     setJobListSortDirection,
     setJobListLayout,
+    setFontScale,
   } = useAuth();
 
   return (
@@ -44,6 +46,7 @@ function AuthProbe() {
       <span data-testid="job-list-layout">
         {user?.settings.jobListLayout ?? ""}
       </span>
+      <span data-testid="font-scale">{user?.settings.fontScale ?? ""}</span>
       <button type="button" onClick={() => void setShowCompletedJobs(true)}>
         Show all
       </button>
@@ -58,6 +61,9 @@ function AuthProbe() {
       </button>
       <button type="button" onClick={() => void setJobListLayout("cards")}>
         Layout cards
+      </button>
+      <button type="button" onClick={() => void setFontScale("large")}>
+        Font large
       </button>
       <button
         type="button"
@@ -204,6 +210,7 @@ describe("AuthProvider", () => {
           jobListSort: "updatedAt",
           jobListSortDirection: "oldest",
           jobListLayout: "cards",
+          fontScale: "extraLarge",
         },
       }),
     );
@@ -216,6 +223,10 @@ describe("AuthProvider", () => {
     expect(screen.getByTestId("job-list-sort")).toHaveTextContent("updatedAt");
     expect(screen.getByTestId("job-list-order")).toHaveTextContent("oldest");
     expect(screen.getByTestId("job-list-layout")).toHaveTextContent("cards");
+    expect(screen.getByTestId("font-scale")).toHaveTextContent("extraLarge");
+    expect(
+      document.documentElement.style.getPropertyValue("--plasma-font-scale"),
+    ).toBe("1.5");
   });
 
   it("falls back to the defaults when an older API sends no settings", async () => {
@@ -241,6 +252,7 @@ describe("AuthProvider", () => {
     expect(screen.getByTestId("job-list-sort")).toHaveTextContent("createdAt");
     expect(screen.getByTestId("job-list-order")).toHaveTextContent("newest");
     expect(screen.getByTestId("job-list-layout")).toHaveTextContent("list");
+    expect(screen.getByTestId("font-scale")).toHaveTextContent("default");
   });
 
   it("updates the user's settings once PATCH /me has saved them", async () => {
@@ -250,6 +262,7 @@ describe("AuthProvider", () => {
       jobListSort: "createdAt" as const,
       jobListSortDirection: "newest" as const,
       jobListLayout: "list" as const,
+      fontScale: "default" as const,
     };
     const fetchMock = vi.fn(
       async (_input: RequestInfo | URL, init?: RequestInit) => {
@@ -272,6 +285,13 @@ describe("AuthProvider", () => {
             body.jobListLayout === "list" || body.jobListLayout === "cards"
               ? body.jobListLayout
               : settings.jobListLayout,
+          fontScale:
+            body.fontScale === "small" ||
+            body.fontScale === "default" ||
+            body.fontScale === "large" ||
+            body.fontScale === "extraLarge"
+              ? body.fontScale
+              : settings.fontScale,
         };
         return new Response(JSON.stringify({ ...mockAuthUser, settings }), {
           status: 200,
@@ -336,5 +356,20 @@ describe("AuthProvider", () => {
     expect(JSON.parse(String(layoutPatch?.[1]?.body))).toEqual({
       jobListLayout: "cards",
     });
+
+    screen.getByRole("button", { name: "Font large" }).click();
+
+    await waitFor(() => {
+      expect(screen.getByTestId("font-scale")).toHaveTextContent("large");
+    });
+    const fontPatch = fetchMock.mock.calls
+      .filter((call) => call[1]?.method === "PATCH")
+      .at(-1);
+    expect(JSON.parse(String(fontPatch?.[1]?.body))).toEqual({
+      fontScale: "large",
+    });
+    expect(
+      document.documentElement.style.getPropertyValue("--plasma-font-scale"),
+    ).toBe("1.25");
   });
 });

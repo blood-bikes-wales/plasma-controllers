@@ -9,7 +9,7 @@ Plasma Controller is a browser SPA built with React Router. Controllers sign in 
 | Component | Responsibility | Location |
 |-----------|----------------|----------|
 | React Router SPA | Client routing and layouts | `app/routes.ts`, `app/routes/*` |
-| Auth provider | Google ID token session, `GET /me`, role state | `app/lib/auth.tsx` |
+| Auth provider | Google ID token session, `GET /me`, role state, user settings (including text size) | `app/lib/auth.tsx` |
 | API client | Bearer auth, request IDs, 401 handling | `app/lib/api-client.ts` |
 | Capabilities | Nav areas, path access, job-create permissions | `app/lib/capabilities.ts` |
 | Protected layout | Auth gate, role selection, path checks | `app/routes/protected-layout.tsx` |
@@ -56,6 +56,8 @@ sequenceDiagram
 ```
 
 On load, `AuthProvider` reads the stored token and calls `GET /me`. A 401 clears the session and returns the user to `/login`. Transient failures (network, 5xx) keep the session but may leave the user on a loading state briefly.
+
+User settings from `/me` (job list prefs and `fontScale`) live on the API, not in browser storage. `fontScale` is applied as CSS variable `--plasma-font-scale` on `html` so rem-based text and spacing scale; the user menu **Text size** submenu patches it via `PATCH /me`.
 
 ### Routes
 

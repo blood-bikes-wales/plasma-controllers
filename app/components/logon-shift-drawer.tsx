@@ -323,7 +323,7 @@ export function LogonShiftDrawer({
           <SheetTitle
             id={titleId}
             tabIndex={-1}
-            className="text-[28px] font-extrabold text-bb-gray-900 outline-none dark:text-bb-gray-100"
+            className="text-[1.75rem] font-extrabold text-bb-gray-900 outline-none dark:text-bb-gray-100"
           >
             Log on rider
           </SheetTitle>
