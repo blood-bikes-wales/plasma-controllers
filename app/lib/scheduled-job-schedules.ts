@@ -1,13 +1,37 @@
 import { ApiError, apiFetch } from "~/lib/api-client";
 import type { JobMother, JobSender, JobType, PlaceLocation } from "~/lib/jobs";
 
-/** A recurring run's weekday/weekend/bank-holiday/single-date combination. */
+/** ISO weekday slugs accepted by the recurring-run API (monday…sunday). */
+export const WEEKDAY_SLUGS = [
+  "monday",
+  "tuesday",
+  "wednesday",
+  "thursday",
+  "friday",
+  "saturday",
+  "sunday",
+] as const;
+
+export type WeekdaySlug = (typeof WEEKDAY_SLUGS)[number];
+
+const WEEKDAY_LABELS: Record<WeekdaySlug, string> = {
+  monday: "Mondays",
+  tuesday: "Tuesdays",
+  wednesday: "Wednesdays",
+  thursday: "Thursdays",
+  friday: "Fridays",
+  saturday: "Saturdays",
+  sunday: "Sundays",
+};
+
+const WEEKDAY_SET = new Set<string>(WEEKDAY_SLUGS);
+
+/** A recurring run's chosen weekdays / bank-holiday / single-date combination. */
 export type ScheduleRecurrence = {
-  weekdays: boolean;
-  saturday: boolean;
-  sunday: boolean;
+  /** Ordered monday…sunday subset. Empty when the run is bank-holiday or single-date only. */
+  days: WeekdaySlug[];
   bankHolidays: boolean;
-  /** A single extra date (YYYY-MM-DD), combinable with the flags above. */
+  /** A single extra date (YYYY-MM-DD), combinable with the days above. */
   onDate: string | null;
 };
 
@@ -46,9 +70,7 @@ export type ScheduledJobSchedule = {
 export type ScheduledJobSchedulePayload = {
   name: string;
   serviceAreas: string[];
-  runsWeekdays?: boolean;
-  runsSaturday?: boolean;
-  runsSunday?: boolean;
+  runsDays?: WeekdaySlug[];
   runsBankHolidays?: boolean;
   runsOnDate?: string | null;
   rotaTitle?: string | null;
@@ -98,29 +120,54 @@ export async function deleteScheduledJobSchedule(id: string): Promise<void> {
   await apiFetch<void>(`/jobs/recurring/${id}`, { method: "DELETE" });
 }
 
-/** True when at least one recurrence flag or a single date is set. */
+export function isWeekdaySlug(value: string): value is WeekdaySlug {
+  return WEEKDAY_SET.has(value);
+}
+
+/** Keep API day order (monday…sunday) and drop unknowns. */
+export function normaliseWeekdaySlugs(days: readonly string[]): WeekdaySlug[] {
+  const chosen = new Set(days.filter(isWeekdaySlug));
+  return WEEKDAY_SLUGS.filter((day) => chosen.has(day));
+}
+
+/** True when at least one weekday, bank holiday, or single date is set. */
 export function hasAnyRecurrence(recurrence: ScheduleRecurrence): boolean {
   return (
-    recurrence.weekdays ||
-    recurrence.saturday ||
-    recurrence.sunday ||
-    recurrence.bankHolidays ||
-    !!recurrence.onDate
+    recurrence.days.length > 0 || recurrence.bankHolidays || !!recurrence.onDate
   );
 }
 
-/** Short readable summary, e.g. "Weekdays, bank holidays" or "12 Dec 2026". */
+function isWeekdaysOnly(days: readonly WeekdaySlug[]): boolean {
+  if (days.length !== 5) {
+    return false;
+  }
+
+  return (
+    days[0] === "monday" &&
+    days[1] === "tuesday" &&
+    days[2] === "wednesday" &&
+    days[3] === "thursday" &&
+    days[4] === "friday"
+  );
+}
+
+function describeChosenDays(days: readonly WeekdaySlug[]): string[] {
+  if (days.length === 7) {
+    return ["Every day"];
+  }
+  if (isWeekdaysOnly(days)) {
+    return ["Weekdays"];
+  }
+
+  return days.map((day) => WEEKDAY_LABELS[day]);
+}
+
+/** Short readable summary, e.g. "Weekdays, bank holidays" or "Mondays, Sundays". */
 export function describeRecurrence(recurrence: ScheduleRecurrence): string {
-  const parts: string[] = [];
-  if (recurrence.weekdays) {
-    parts.push("Weekdays");
-  }
-  if (recurrence.saturday) {
-    parts.push("Saturdays");
-  }
-  if (recurrence.sunday) {
-    parts.push("Sundays");
-  }
+  const parts: string[] = [
+    ...describeChosenDays(normaliseWeekdaySlugs(recurrence.days)),
+  ];
+
   if (recurrence.bankHolidays) {
     parts.push("Bank holidays");
   }

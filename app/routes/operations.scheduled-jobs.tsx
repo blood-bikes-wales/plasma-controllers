@@ -36,11 +36,13 @@ import {
   fetchScheduledJobSchedules,
   hasAnyRecurrence,
   NO_SCHEDULED_JOBS_MESSAGE,
+  normaliseWeekdaySlugs,
   type ScheduledJobSchedule,
   type ScheduledJobSchedulePayload,
   type ScheduleJob,
   scheduledJobScheduleErrorMessage,
   updateScheduledJobSchedule,
+  type WeekdaySlug,
 } from "~/lib/scheduled-job-schedules";
 import { fetchServiceAreas, type ServiceAreaOption } from "~/lib/service-areas";
 import { formatUkPhoneInput, isUkPhoneNumber } from "~/lib/validation";
@@ -77,14 +79,23 @@ type JobDraft = {
 type ScheduleFormState = {
   name: string;
   serviceAreas: string[];
-  runsWeekdays: boolean;
-  runsSaturday: boolean;
-  runsSunday: boolean;
+  runsDays: WeekdaySlug[];
   runsBankHolidays: boolean;
   runsOnDate: string;
   rotaTitle: string;
   jobs: JobDraft[];
 };
+
+const WEEKDAY_CHECKBOXES: ReadonlyArray<{ slug: WeekdaySlug; label: string }> =
+  [
+    { slug: "monday", label: "Mondays" },
+    { slug: "tuesday", label: "Tuesdays" },
+    { slug: "wednesday", label: "Wednesdays" },
+    { slug: "thursday", label: "Thursdays" },
+    { slug: "friday", label: "Fridays" },
+    { slug: "saturday", label: "Saturdays" },
+    { slug: "sunday", label: "Sundays" },
+  ];
 
 function newDraftKey(): string {
   return `draft-${Math.random().toString(36).slice(2)}-${Date.now()}`;
@@ -118,9 +129,7 @@ function emptyScheduleForm(): ScheduleFormState {
   return {
     name: "",
     serviceAreas: [],
-    runsWeekdays: false,
-    runsSaturday: false,
-    runsSunday: false,
+    runsDays: [],
     runsBankHolidays: false,
     runsOnDate: "",
     rotaTitle: "",
@@ -168,9 +177,7 @@ function scheduleToForm(schedule: ScheduledJobSchedule): ScheduleFormState {
   return {
     name: schedule.name,
     serviceAreas: schedule.serviceAreas,
-    runsWeekdays: schedule.recurrence.weekdays,
-    runsSaturday: schedule.recurrence.saturday,
-    runsSunday: schedule.recurrence.sunday,
+    runsDays: normaliseWeekdaySlugs(schedule.recurrence.days),
     runsBankHolidays: schedule.recurrence.bankHolidays,
     runsOnDate: schedule.recurrence.onDate ?? "",
     rotaTitle: schedule.rotaTitle ?? "",
@@ -193,9 +200,7 @@ function draftProblems(form: ScheduleFormState): string[] {
   }
   if (
     !hasAnyRecurrence({
-      weekdays: form.runsWeekdays,
-      saturday: form.runsSaturday,
-      sunday: form.runsSunday,
+      days: form.runsDays,
       bankHolidays: form.runsBankHolidays,
       onDate: form.runsOnDate || null,
     })
@@ -293,9 +298,7 @@ function formToPayload(form: ScheduleFormState): ScheduledJobSchedulePayload {
   return {
     name: form.name.trim(),
     serviceAreas: form.serviceAreas,
-    runsWeekdays: form.runsWeekdays,
-    runsSaturday: form.runsSaturday,
-    runsSunday: form.runsSunday,
+    runsDays: form.runsDays,
     runsBankHolidays: form.runsBankHolidays,
     runsOnDate: form.runsOnDate || null,
     rotaTitle: form.rotaTitle.trim() || null,
@@ -697,6 +700,13 @@ function ScheduleForm({
     );
   }
 
+  function toggleDay(slug: WeekdaySlug) {
+    const next = form.runsDays.includes(slug)
+      ? form.runsDays.filter((day) => day !== slug)
+      : [...form.runsDays, slug];
+    set("runsDays", normaliseWeekdaySlugs(next));
+  }
+
   function updateJob(index: number, next: JobDraft) {
     set(
       "jobs",
@@ -760,29 +770,34 @@ function ScheduleForm({
         <Label className="text-bb-gray-700 dark:text-bb-gray-300">
           When this run happens
         </Label>
-        <div className="space-y-1">
-          {(
-            [
-              ["runsWeekdays", "Weekdays (Mon–Fri)"],
-              ["runsSaturday", "Saturdays"],
-              ["runsSunday", "Sundays"],
-              ["runsBankHolidays", "Bank holidays"],
-            ] as const
-          ).map(([key, label]) => (
+        <fieldset className="space-y-1">
+          <legend className="sr-only">Weekdays</legend>
+          {WEEKDAY_CHECKBOXES.map(({ slug, label }) => (
             <label
-              key={key}
+              key={slug}
               className="flex min-h-11 items-center gap-3 text-base font-medium text-bb-gray-900 dark:text-bb-gray-100"
             >
               <input
                 type="checkbox"
                 className="size-5 shrink-0 rounded border-bb-gray-300 accent-bb-cta"
-                checked={form[key]}
-                onChange={(event) => set(key, event.target.checked)}
+                checked={form.runsDays.includes(slug)}
+                onChange={() => toggleDay(slug)}
               />
               {label}
             </label>
           ))}
-        </div>
+          <label className="flex min-h-11 items-center gap-3 text-base font-medium text-bb-gray-900 dark:text-bb-gray-100">
+            <input
+              type="checkbox"
+              className="size-5 shrink-0 rounded border-bb-gray-300 accent-bb-cta"
+              checked={form.runsBankHolidays}
+              onChange={(event) =>
+                set("runsBankHolidays", event.target.checked)
+              }
+            />
+            Bank holidays
+          </label>
+        </fieldset>
         <div className="space-y-2">
           <Label
             htmlFor="schedule-on-date"
