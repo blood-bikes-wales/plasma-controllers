@@ -26,11 +26,19 @@ import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import { Textarea } from "~/components/ui/textarea";
 import { useAuth } from "~/lib/auth";
+import {
+  type CancellationReasonOption,
+  cancellationReasonNeedsNote,
+  fetchCancellationReasons,
+  NO_CANCELLATION_REASONS_MESSAGE,
+  selectableCancellationReasons,
+} from "~/lib/cancellation-reasons";
 import { canManageJobs } from "~/lib/capabilities";
 import { jobEditPath, placeSubtitle, placeTitle } from "~/lib/job-edit";
 import { jobStatusBadgeClass } from "~/lib/job-status-style";
 import {
   allowedActionsForJob,
+  type CancelJobPayload,
   type CollectJobPayload,
   cancelJob,
   collectionRecordText,
@@ -597,35 +605,164 @@ function DeliverJobForm({
   );
 }
 
+const CANCEL_NOTE_MAX = 2000;
+
 function CancelJobForm({
+  jobReference,
   isSubmitting,
   onSubmit,
 }: {
+  jobReference: string;
   isSubmitting: boolean;
-  onSubmit: (reason?: string) => Promise<void>;
+  onSubmit: (payload: CancelJobPayload) => Promise<void>;
 }) {
-  const [reason, setReason] = useState("");
+  const [reasons, setReasons] = useState<CancellationReasonOption[] | null>(
+    null,
+  );
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reasonId, setReasonId] = useState("");
+  const [note, setNote] = useState("");
+  const [errors, setErrors] = useState<{ reasonId?: string; note?: string }>(
+    {},
+  );
+  const [confirming, setConfirming] = useState(false);
 
-  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+  useEffect(() => {
+    let cancelled = false;
+    void fetchCancellationReasons()
+      .then((entries) => {
+        if (!cancelled) {
+          setReasons(selectableCancellationReasons(entries));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setLoadError("Unable to load the cancellation reasons.");
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const chosen = reasons?.find((reason) => reason.id === reasonId);
+  const noteRequired = cancellationReasonNeedsNote(chosen?.name);
+
+  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const trimmed = reason.trim();
-    await onSubmit(trimmed.length > 0 ? trimmed : undefined);
+    const trimmed = note.trim();
+    const next: { reasonId?: string; note?: string } = {};
+    if (!chosen) {
+      next.reasonId = "Choose a reason for cancelling the job.";
+    }
+    if (noteRequired && trimmed === "") {
+      next.note = "Explain why the job was cancelled.";
+    } else if (trimmed.length > CANCEL_NOTE_MAX) {
+      next.note = `Keep the note to ${CANCEL_NOTE_MAX} characters or fewer.`;
+    }
+
+    setErrors(next);
+    setConfirming(Object.keys(next).length === 0);
+  }
+
+  async function confirmCancel() {
+    const trimmed = note.trim();
+    await onSubmit({
+      reasonId,
+      ...(trimmed === "" ? {} : { note: trimmed }),
+    });
+    setConfirming(false);
   }
 
   return (
-    <form className="space-y-4" onSubmit={handleSubmit}>
+    <form noValidate className="space-y-4" onSubmit={handleSubmit}>
+      {loadError ? (
+        <p role="alert" className="text-sm font-medium text-bb-error">
+          {loadError}
+        </p>
+      ) : null}
+      <SearchableSelectField
+        id="cancel-reason"
+        label="Reason"
+        value={reasonId}
+        onChange={(next) => {
+          setReasonId(next ?? "");
+          setErrors((current) => ({ ...current, reasonId: undefined }));
+          setConfirming(false);
+        }}
+        options={(reasons ?? []).map((reason) => ({
+          value: reason.id,
+          label: reason.name,
+        }))}
+        placeholder={reasons === null ? "Loading…" : "Choose a reason…"}
+        emptyMessage={NO_CANCELLATION_REASONS_MESSAGE}
+        error={errors.reasonId}
+      />
       <div className="space-y-2">
-        <Label htmlFor="cancel-reason">Reason (optional)</Label>
+        <Label htmlFor="cancel-note">
+          {noteRequired ? "Note" : "Note (optional)"}
+        </Label>
         <Textarea
-          id="cancel-reason"
-          value={reason}
-          onChange={(event) => setReason(event.target.value)}
+          id="cancel-note"
+          value={note}
+          onChange={(event) => {
+            setNote(event.target.value);
+            setErrors((current) => ({ ...current, note: undefined }));
+            setConfirming(false);
+          }}
+          aria-invalid={!!errors.note}
           rows={3}
         />
+        <FieldError message={errors.note} />
       </div>
-      <Button type="submit" variant="destructive" disabled={isSubmitting}>
-        Cancel job
-      </Button>
+      {confirming && chosen ? (
+        <div
+          role="alertdialog"
+          aria-labelledby="cancel-confirm-title"
+          aria-describedby="cancel-confirm-body"
+          className="rounded-bb-card bg-bb-warning-light p-4 ring-1 ring-bb-warning dark:bg-bb-warning/20"
+        >
+          <p
+            id="cancel-confirm-title"
+            className="text-base font-semibold text-bb-gray-900 dark:text-bb-gray-100"
+          >
+            Cancel {jobReference}?
+          </p>
+          <p
+            id="cancel-confirm-body"
+            className="mt-1 text-base text-bb-gray-700 dark:text-bb-gray-200"
+          >
+            The job will be recorded as cancelled: {chosen.name}. This cannot be
+            undone.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-3">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setConfirming(false)}
+            >
+              Keep job
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={isSubmitting}
+              onClick={() => void confirmCancel()}
+            >
+              {isSubmitting ? "Cancelling…" : "Yes, cancel job"}
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <Button
+          type="submit"
+          variant="destructive"
+          disabled={isSubmitting || reasons === null}
+        >
+          Cancel job
+        </Button>
+      )}
     </form>
   );
 }
@@ -1176,6 +1313,11 @@ export default function JobDetailPage() {
                 Cancelled: {job.cancellation.reason}
               </p>
             ) : null}
+            {job.cancellation?.note ? (
+              <p className="mt-1 whitespace-pre-line text-base text-bb-gray-700 dark:text-bb-gray-200">
+                {job.cancellation.note}
+              </p>
+            ) : null}
             {job.isRelay && job.legs && job.legs.length > 0 ? (
               <div className="mt-4">
                 <JobLegsPanel legs={job.legs} defaultExpanded />
@@ -1330,9 +1472,10 @@ export default function JobDetailPage() {
                 Cancel job
               </h2>
               <CancelJobForm
+                jobReference={reference}
                 isSubmitting={isSubmitting}
-                onSubmit={(reason) =>
-                  runAction(() => cancelJob(job.id, { reason }))
+                onSubmit={(payload) =>
+                  runAction(() => cancelJob(job.id, payload))
                 }
               />
             </section>

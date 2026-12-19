@@ -5,6 +5,7 @@ import {
   canCreateJobs,
   canManageBikes,
   canManageBloodBikeGroups,
+  canManageCancellationReasons,
   canManageJobContents,
   canManagePostcodeAreas,
   canManageScheduledJobs,
@@ -79,6 +80,17 @@ describe("canManageBloodBikeGroups", () => {
   });
 });
 
+describe("canManageCancellationReasons", () => {
+  it("allows admin and trustee only", () => {
+    expect(canManageCancellationReasons(Role.Admin)).toBe(true);
+    expect(canManageCancellationReasons(Role.Trustee)).toBe(true);
+    expect(canManageCancellationReasons(Role.Controller)).toBe(false);
+    expect(canManageCancellationReasons(Role.Rider)).toBe(false);
+    expect(canManageCancellationReasons(Role.Driver)).toBe(false);
+    expect(canManageCancellationReasons(null)).toBe(false);
+  });
+});
+
 describe("canManageScheduledJobs", () => {
   it("allows admin and trustee only", () => {
     expect(canManageScheduledJobs(Role.Admin)).toBe(true);
@@ -149,6 +161,7 @@ describe("childNavForPath", () => {
       "/operations/section-172",
       "/operations/job-contents",
       "/operations/blood-bike-groups",
+      "/operations/cancellation-reasons",
       "/operations/scheduled-jobs",
     ]);
     expect(childNavForPath("/operations/section-172")[0]?.label).toBe(
@@ -191,6 +204,15 @@ describe("canAccessPath", () => {
       true,
     );
     expect(canAccessPath(Role.Admin, "/operations/blood-bike-groups")).toBe(
+      true,
+    );
+    expect(
+      canAccessPath(Role.Controller, "/operations/cancellation-reasons"),
+    ).toBe(false);
+    expect(
+      canAccessPath(Role.Trustee, "/operations/cancellation-reasons"),
+    ).toBe(true);
+    expect(canAccessPath(Role.Admin, "/operations/cancellation-reasons")).toBe(
       true,
     );
     expect(canAccessPath(Role.Controller, "/operations/scheduled-jobs")).toBe(

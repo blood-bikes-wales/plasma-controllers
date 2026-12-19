@@ -94,8 +94,11 @@ export type JobDeliveryRecord = {
   deliveredAt: string | null;
 };
 
+/** `reason` is the catalog name at the moment of cancelling, kept after renames. */
 export type JobCancellation = {
+  reasonId?: string | null;
   reason: string | null;
+  note?: string | null;
   cancelledAt: string | null;
 };
 
@@ -163,7 +166,8 @@ export type DeliverJobPayload = {
 };
 
 export type CancelJobPayload = {
-  reason?: string;
+  reasonId: string;
+  note?: string;
 };
 
 /** A handoff stop; `arrivesAt` is an ISO timestamp on the parent job's day. */
@@ -397,7 +401,7 @@ export async function performJobAction(
 
 export async function cancelJob(
   jobId: string,
-  payload: CancelJobPayload = {},
+  payload: CancelJobPayload,
 ): Promise<DeliveryJob> {
   return apiFetch<DeliveryJob>(`/jobs/${jobId}/cancel`, {
     method: "POST",
