@@ -18,6 +18,7 @@ import { JobStatusStepper } from "~/components/job-status-stepper";
 import { JobTypeLabel } from "~/components/job-type-label";
 import { MotherContactReminder } from "~/components/mother-contact-reminder";
 import { RelayJobForm } from "~/components/relay-job-form";
+import { RotaBadge } from "~/components/rota-badge";
 import { SearchableSelectField } from "~/components/searchable-select-field";
 import { Badge } from "~/components/ui/badge";
 import { Button, buttonVariants } from "~/components/ui/button";
@@ -1043,6 +1044,7 @@ export default function JobDetailPage() {
                     Assigned to {job.plannedRider.name}
                   </p>
                 ) : null}
+                <RotaBadge job={job} className="self-start" />
                 <EstimatedTime
                   label="Estimated collection"
                   estimatedAt={job.estimatedCollectionAt}

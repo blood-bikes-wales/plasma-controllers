@@ -44,7 +44,8 @@ export type ScheduleLocation = PlaceLocation & {
 export type ScheduleJob = {
   id?: string;
   jobType: JobType;
-  pickupTime?: string | null;
+  /** London time of day, `HH:mm`. Applied to the run date when the job is created. */
+  pickupTime: string;
   sender: JobSender;
   mother?: JobMother | null;
   milkMillilitres?: number | null;
@@ -60,7 +61,7 @@ export type ScheduledJobSchedule = {
   name: string;
   active: boolean;
   recurrence: ScheduleRecurrence;
-  /** Placeholder free-text rota title; Three Rings matching lands in a later ticket. */
+  /** Three Rings rota name the nightly run looks for, ignoring case and extra spaces. */
   rotaTitle: string | null;
   serviceAreas: string[];
   jobs: ScheduleJob[];

@@ -1437,6 +1437,25 @@ describe("Job detail location notes", () => {
     });
 
     expect(await screen.findByText("Assigned to Sam Rees")).toBeInTheDocument();
+    expect(screen.queryByText(/^Rota: /)).not.toBeInTheDocument();
+  });
+
+  it("shows the rota when a scheduled run created the job", async () => {
+    renderJobDetail({
+      active: [
+        {
+          ...baseJob,
+          plannedRider: { id: "200002", name: "Sam Rees" },
+          scheduledRun: {
+            runDate: "2026-12-14",
+            scheduleName: "Cardiff samples run",
+            rotaTitle: "Cardiff Run",
+          },
+        },
+      ],
+    });
+
+    expect(await screen.findByText("Rota: Cardiff Run")).toBeInTheDocument();
   });
 
   it("shows the free-text note for Other contents", async () => {

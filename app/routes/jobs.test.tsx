@@ -935,6 +935,35 @@ describe("JobsPage", () => {
     ).toBeInTheDocument();
   });
 
+  it("shows the rota for a job a scheduled run created", async () => {
+    const [first, ...rest] = mockActiveJobs;
+    renderJobsPage("/jobs", {
+      fetchImpl: stubJobsFetch(
+        { ...mockAuthUser, roles: [Role.Controller] },
+        {
+          active: [
+            {
+              ...first,
+              plannedRider: { id: "200002", name: "Sam Rees" },
+              scheduledRun: {
+                runDate: "2026-12-14",
+                scheduleName: "Cardiff samples run",
+                rotaTitle: "Cardiff Run",
+              },
+            },
+            ...rest,
+          ],
+        },
+      ),
+    });
+    await waitForJobsLoaded();
+
+    expect(
+      within(jobCard(/JB-1042/i)).getByText("Rota: Cardiff Run"),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText(/^Rota: /)).toHaveLength(1);
+  });
+
   it("shows the free-text note beside Other contents", async () => {
     const [first, ...rest] = mockActiveJobs;
     renderJobsPage("/jobs", {
