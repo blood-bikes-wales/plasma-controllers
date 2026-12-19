@@ -30,6 +30,10 @@ const MANAGE_BLOOD_BIKE_GROUPS_ROLES: readonly Role[] = [
   Role.Admin,
   Role.Trustee,
 ];
+const MANAGE_CANCELLATION_REASONS_ROLES: readonly Role[] = [
+  Role.Admin,
+  Role.Trustee,
+];
 const MANAGE_SCHEDULED_JOBS_ROLES: readonly Role[] = [Role.Admin, Role.Trustee];
 
 /**
@@ -55,6 +59,7 @@ export const OPERATIONS_CHILD_NAV: readonly ChildNavItem[] = [
   { to: "/operations/section-172", label: "Section 172" },
   { to: "/operations/job-contents", label: "Job contents" },
   { to: "/operations/blood-bike-groups", label: "Blood bike groups" },
+  { to: "/operations/cancellation-reasons", label: "Cancellation reasons" },
   { to: "/operations/scheduled-jobs", label: "Scheduled runs" },
 ];
 
@@ -92,6 +97,15 @@ export function canManageBloodBikeGroups(role: Role | null): boolean {
   }
 
   return MANAGE_BLOOD_BIKE_GROUPS_ROLES.includes(role);
+}
+
+/** Mirrors the API's `manage-cancellation-reasons` capability (trustee, admin implied). */
+export function canManageCancellationReasons(role: Role | null): boolean {
+  if (!role) {
+    return false;
+  }
+
+  return MANAGE_CANCELLATION_REASONS_ROLES.includes(role);
 }
 
 /** Mirrors the API's `manage-scheduled-jobs` capability (trustee, admin implied). */

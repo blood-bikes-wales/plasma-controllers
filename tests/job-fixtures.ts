@@ -8,6 +8,12 @@ import type {
 } from "~/lib/jobs";
 import type { ActiveShift } from "~/lib/shifts";
 
+export const mockCancellationReasons = [
+  { id: "reason-caller", name: "Caller cancelled" },
+  { id: "reason-no-rider", name: "Job declined because of no available rider" },
+  { id: "reason-other", name: "Other" },
+];
+
 const GLAMORGAN = {
   placeId: "ChIJ-glamorgan",
   address: "Royal Glamorgan Hospital",
@@ -213,9 +219,13 @@ function applyLifecycleAction(
     status: "Cancelled",
     allowedActions: [],
     cancellation: {
+      reasonId: typeof payload.reasonId === "string" ? payload.reasonId : null,
       reason:
-        typeof payload.reason === "string" && payload.reason.length > 0
-          ? payload.reason
+        mockCancellationReasons.find((reason) => reason.id === payload.reasonId)
+          ?.name ?? null,
+      note:
+        typeof payload.note === "string" && payload.note.length > 0
+          ? payload.note
           : null,
       cancelledAt: new Date().toISOString(),
     },
@@ -555,6 +565,10 @@ export function stubJobsFetch(
           { id: "content-2", name: "Medical samples" },
         ],
       });
+    }
+
+    if (url.includes("/cancellation-reasons")) {
+      return jsonResponse({ data: mockCancellationReasons });
     }
 
     if (url.includes("/blood-bike-groups")) {

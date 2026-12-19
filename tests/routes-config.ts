@@ -17,6 +17,7 @@ import NoAccessPage from "~/routes/no-access";
 import OperationsLayout from "~/routes/operations";
 import OperationsIndex from "~/routes/operations._index";
 import OperationsBloodBikeGroupsPage from "~/routes/operations.blood-bike-groups";
+import OperationsCancellationReasonsPage from "~/routes/operations.cancellation-reasons";
 import OperationsJobContentsPage from "~/routes/operations.job-contents";
 import OperationsPostcodeAreasPage from "~/routes/operations.postcode-areas";
 import OperationsSection172Page from "~/routes/operations.section-172";
@@ -60,6 +61,10 @@ export const appRoutes: RouteObject[] = [
               {
                 path: "blood-bike-groups",
                 Component: OperationsBloodBikeGroupsPage,
+              },
+              {
+                path: "cancellation-reasons",
+                Component: OperationsCancellationReasonsPage,
               },
             ],
           },

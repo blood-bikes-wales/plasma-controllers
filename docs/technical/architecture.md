@@ -113,7 +113,8 @@ All calls go through `apiFetch` with `Authorization: Bearer <google_id_token>` u
 | `GET /jobs/active`, `GET /jobs/completed` | `jobs.ts` | Job board and detail lookup |
 | `POST /jobs` | `jobs.ts` | Create delivery job |
 | `POST /jobs/:id/actions/:action` | `jobs.ts` | Allocate, collect, deliver |
-| `POST /jobs/:id/cancel` | `jobs.ts` | Cancel job |
+| `POST /jobs/:id/cancel` | `jobs.ts` | Cancel job with `{ reasonId, note? }` after a confirmation step; `note` is required for `Other` |
+| `GET/POST/PATCH /cancellation-reasons` | `cancellation-reasons.ts` | Cancel form reasons; trustee/admin manage the list at `/operations/cancellation-reasons` |
 | `POST /jobs/:id/relay` | `jobs.ts` | Convert to relay with rendezvous points |
 | `GET /shifts/active` | `shifts.ts` | On-duty riders |
 | `POST /shifts/logon` | `shifts.ts` | Start shift |

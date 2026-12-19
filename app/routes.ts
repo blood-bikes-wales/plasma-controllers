@@ -25,6 +25,10 @@ export default [
         route("section-172", "routes/operations.section-172.tsx"),
         route("job-contents", "routes/operations.job-contents.tsx"),
         route("blood-bike-groups", "routes/operations.blood-bike-groups.tsx"),
+        route(
+          "cancellation-reasons",
+          "routes/operations.cancellation-reasons.tsx",
+        ),
         route("scheduled-jobs", "routes/operations.scheduled-jobs.tsx"),
       ]),
       route("jobs/new/assign", "routes/jobs-new-assign.tsx"),

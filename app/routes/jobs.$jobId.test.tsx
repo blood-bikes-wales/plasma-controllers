@@ -2899,3 +2899,99 @@ describe("Record collection and delivery on submit", () => {
     });
   });
 });
+
+describe("Cancel with a reason", () => {
+  function cancelCalls(fetchStub: ReturnType<typeof vi.fn>) {
+    return fetchStub.mock.calls.filter(
+      ([url, init]) =>
+        String(url).endsWith("/cancel") &&
+        (init as RequestInit | undefined)?.method === "POST",
+    );
+  }
+
+  async function chooseReason(
+    user: ReturnType<typeof userEvent.setup>,
+    name: string,
+  ) {
+    await user.click(await screen.findByLabelText("Reason"));
+    await user.click(await screen.findByRole("option", { name }));
+  }
+
+  it("asks for a reason before anything is posted", async () => {
+    const user = userEvent.setup();
+    const { fetchStub } = renderJobDetail();
+
+    await screen.findByRole("heading", { name: "Cancel job" });
+    await user.click(await screen.findByRole("button", { name: "Cancel job" }));
+
+    expect(
+      screen.getByText("Choose a reason for cancelling the job."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(cancelCalls(fetchStub)).toHaveLength(0);
+  });
+
+  it("requires a note when the reason is Other", async () => {
+    const user = userEvent.setup();
+    const { fetchStub } = renderJobDetail();
+
+    await chooseReason(user, "Other");
+    expect(screen.getByLabelText("Note")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Cancel job" }));
+
+    expect(
+      screen.getByText("Explain why the job was cancelled."),
+    ).toBeInTheDocument();
+    expect(cancelCalls(fetchStub)).toHaveLength(0);
+  });
+
+  it("keeps the job when the confirmation is declined", async () => {
+    const user = userEvent.setup();
+    const { fetchStub } = renderJobDetail();
+
+    await chooseReason(user, "Caller cancelled");
+    await user.click(screen.getByRole("button", { name: "Cancel job" }));
+
+    const dialog = screen.getByRole("alertdialog");
+    expect(dialog).toHaveTextContent("Cancel JB-1042?");
+    expect(dialog).toHaveTextContent(
+      "The job will be recorded as cancelled: Caller cancelled.",
+    );
+
+    await user.click(within(dialog).getByRole("button", { name: "Keep job" }));
+
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(cancelCalls(fetchStub)).toHaveLength(0);
+  });
+
+  it("posts the reason and note once confirmed and shows them on the job", async () => {
+    const user = userEvent.setup();
+    const { fetchStub } = renderJobDetail();
+
+    await chooseReason(user, "Job declined because of no available rider");
+    await user.type(
+      screen.getByLabelText("Note (optional)"),
+      "  Nobody free tonight ",
+    );
+    await user.click(screen.getByRole("button", { name: "Cancel job" }));
+    await user.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", {
+        name: "Yes, cancel job",
+      }),
+    );
+
+    expect(
+      await screen.findByText(
+        "Cancelled: Job declined because of no available rider",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Nobody free tonight")).toBeInTheDocument();
+
+    const calls = cancelCalls(fetchStub);
+    expect(calls).toHaveLength(1);
+    expect(JSON.parse(String((calls[0][1] as RequestInit).body))).toEqual({
+      reasonId: "reason-no-rider",
+      note: "Nobody free tonight",
+    });
+  });
+});
