@@ -105,6 +105,15 @@ export type PlannedRider = {
   name: string;
 };
 
+/** The scheduled run that created a job automatically at 00:01. */
+export type ScheduledRunInfo = {
+  /** London calendar date the run was for, `YYYY-MM-DD`. */
+  runDate: string;
+  scheduleName: string;
+  /** The Three Rings rota the rider was found on, as written there. */
+  rotaTitle: string | null;
+};
+
 export type CreateJobPayload = {
   jobType: JobType;
   /** Required when `jobType` is "milk", and must be left out otherwise. Integer ml. */
@@ -214,6 +223,8 @@ export type DeliveryJob = {
   scheduledCollectionAt?: string | null;
   /** Set when a future job names a rider who is not yet on a shift. */
   plannedRider?: PlannedRider | null;
+  /** Set when a scheduled run created the job; absent on an API that predates it. */
+  scheduledRun?: ScheduledRunInfo | null;
   /**
    * A milk job that is New with no scheduled time yet: the controller still has
    * to call the mother. Only sent to roles that can create jobs, so absent for

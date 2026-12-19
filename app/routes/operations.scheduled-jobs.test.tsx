@@ -289,6 +289,48 @@ describe("OperationsScheduledJobsPage", () => {
     ).toBe(false);
   });
 
+  it("blocks saving a fixed job without a pickup time", async () => {
+    const user = userEvent.setup();
+    setAuthToken("test-google-id-token");
+    const fetchStub = stubFetch();
+    vi.stubGlobal("fetch", fetchStub);
+
+    renderPage();
+    await screen.findByText("Weekday milk run");
+
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+    const pickup = await screen.findByLabelText("Pickup time");
+    expect(pickup).toBeRequired();
+    await user.clear(pickup);
+    await user.click(
+      screen.getByRole("button", { name: "Save scheduled run" }),
+    );
+
+    expect(
+      await screen.findByText("Job 1: enter a pickup time."),
+    ).toBeInTheDocument();
+    expect(
+      fetchStub.mock.calls.some(([, init]) => init?.method === "PATCH"),
+    ).toBe(false);
+  });
+
+  it("asks for the Three Rings rota name the nightly run matches", async () => {
+    const user = userEvent.setup();
+    setAuthToken("test-google-id-token");
+    vi.stubGlobal("fetch", stubFetch());
+
+    renderPage();
+    await screen.findByText("Weekday milk run");
+
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+    const rota = await screen.findByLabelText(
+      "Three Rings rota name (must match exactly, ignoring case)",
+    );
+    expect(rota).toHaveAccessibleDescription(
+      /Without a rota name, the run is never created automatically\./,
+    );
+  });
+
   it("saves an edited schedule", async () => {
     const user = userEvent.setup();
     setAuthToken("test-google-id-token");
@@ -325,5 +367,6 @@ describe("OperationsScheduledJobsPage", () => {
       "friday",
       "saturday",
     ]);
+    expect(body.jobs[0].pickupTime).toBe("09:00");
   });
 });

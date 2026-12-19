@@ -215,6 +215,9 @@ function draftProblems(form: ScheduleFormState): string[] {
 
   form.jobs.forEach((job, index) => {
     const label = `Job ${index + 1}`;
+    if (job.pickupTime === "") {
+      problems.push(`${label}: enter a pickup time.`);
+    }
     if (job.senderName.trim() === "") {
       problems.push(`${label}: enter the sender's name.`);
     }
@@ -258,7 +261,7 @@ function draftProblems(form: ScheduleFormState): string[] {
 function draftToPayloadJob(job: JobDraft): ScheduleJob {
   return {
     jobType: job.jobType,
-    pickupTime: job.pickupTime || null,
+    pickupTime: job.pickupTime,
     sender: {
       name: job.senderName.trim(),
       phone: job.senderPhone,
@@ -477,11 +480,12 @@ function JobDraftCard({
               htmlFor={`pickup-time-${job.key}`}
               className="text-bb-gray-700 dark:text-bb-gray-300"
             >
-              Pickup time (optional)
+              Pickup time
             </Label>
             <Input
               id={`pickup-time-${job.key}`}
               type="time"
+              required
               className={INPUT_CLASS}
               value={job.pickupTime}
               onChange={(event) => set("pickupTime", event.target.value)}
@@ -820,15 +824,23 @@ function ScheduleForm({
           htmlFor="schedule-rota-title"
           className="text-bb-gray-700 dark:text-bb-gray-300"
         >
-          Rota title (optional, placeholder for now)
+          Three Rings rota name (must match exactly, ignoring case)
         </Label>
         <Input
           id="schedule-rota-title"
           className={INPUT_CLASS}
-          placeholder="Free text for now; Three Rings matching is a later ticket"
+          aria-describedby="schedule-rota-title-hint"
           value={form.rotaTitle}
           onChange={(event) => set("rotaTitle", event.target.value)}
         />
+        <p
+          id="schedule-rota-title-hint"
+          className="text-sm text-bb-gray-500 dark:text-bb-gray-400"
+        >
+          At 00:01 on each run day, the jobs are created and assigned to the one
+          rider on this rota. Without a rota name, the run is never created
+          automatically.
+        </p>
       </div>
 
       <div className="space-y-4">

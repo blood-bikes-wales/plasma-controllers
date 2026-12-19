@@ -11,6 +11,7 @@ import { useCallback, useEffect, useId, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { BereavementBadge } from "~/components/bereavement-badge";
 import { JobTypeLabel } from "~/components/job-type-label";
+import { RotaBadge } from "~/components/rota-badge";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent } from "~/components/ui/card";
@@ -233,6 +234,7 @@ function JobSummaryBody({
             Assigned to {job.plannedRider.name}
           </p>
         ) : null}
+        <RotaBadge job={job} className="self-start" />
         <JobStop
           label="Collect from"
           address={collectionAddress}
