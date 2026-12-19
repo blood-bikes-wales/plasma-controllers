@@ -7,6 +7,7 @@ import {
   canManageBloodBikeGroups,
   canManageJobContents,
   canManagePostcodeAreas,
+  canManageScheduledJobs,
   childNavForPath,
   hasPlasmaAccess,
   homePathForRole,
@@ -78,6 +79,17 @@ describe("canManageBloodBikeGroups", () => {
   });
 });
 
+describe("canManageScheduledJobs", () => {
+  it("allows admin and trustee only", () => {
+    expect(canManageScheduledJobs(Role.Admin)).toBe(true);
+    expect(canManageScheduledJobs(Role.Trustee)).toBe(true);
+    expect(canManageScheduledJobs(Role.Controller)).toBe(false);
+    expect(canManageScheduledJobs(Role.Rider)).toBe(false);
+    expect(canManageScheduledJobs(Role.Driver)).toBe(false);
+    expect(canManageScheduledJobs(null)).toBe(false);
+  });
+});
+
 describe("canManagePostcodeAreas", () => {
   it("allows admin and trustee only", () => {
     expect(canManagePostcodeAreas(Role.Admin)).toBe(true);
@@ -137,6 +149,7 @@ describe("childNavForPath", () => {
       "/operations/section-172",
       "/operations/job-contents",
       "/operations/blood-bike-groups",
+      "/operations/scheduled-jobs",
     ]);
     expect(childNavForPath("/operations/section-172")[0]?.label).toBe(
       "Postcode areas",
@@ -180,6 +193,13 @@ describe("canAccessPath", () => {
     expect(canAccessPath(Role.Admin, "/operations/blood-bike-groups")).toBe(
       true,
     );
+    expect(canAccessPath(Role.Controller, "/operations/scheduled-jobs")).toBe(
+      false,
+    );
+    expect(canAccessPath(Role.Trustee, "/operations/scheduled-jobs")).toBe(
+      true,
+    );
+    expect(canAccessPath(Role.Admin, "/operations/scheduled-jobs")).toBe(true);
     expect(canAccessPath(Role.Controller, "/dashboard")).toBe(true);
     expect(canAccessPath(Role.Controller, "/select-role")).toBe(true);
   });
