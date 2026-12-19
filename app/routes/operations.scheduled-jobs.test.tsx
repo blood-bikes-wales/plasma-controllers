@@ -19,9 +19,7 @@ function sampleSchedule(
     name: "Weekday milk run",
     active: true,
     recurrence: {
-      weekdays: true,
-      saturday: false,
-      sunday: false,
+      days: ["monday", "tuesday", "wednesday", "thursday", "friday"],
       bankHolidays: false,
       onDate: null,
     },
@@ -319,6 +317,13 @@ describe("OperationsScheduledJobsPage", () => {
     expect(patch).toBeDefined();
     const body = JSON.parse(String(patch?.[1]?.body));
     expect(body.name).toBe("Weekday and weekend milk run");
-    expect(body.runsSaturday).toBe(true);
+    expect(body.runsDays).toEqual([
+      "monday",
+      "tuesday",
+      "wednesday",
+      "thursday",
+      "friday",
+      "saturday",
+    ]);
   });
 });
