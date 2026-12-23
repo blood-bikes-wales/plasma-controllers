@@ -1632,6 +1632,41 @@ describe("Job detail relay arrival times", () => {
       expect(screen.getByText("CF14 4XW")).toBeInTheDocument();
     });
 
+    it("links a map-picked what3words address and never a Directions URL", async () => {
+      renderJobDetail({
+        active: [
+          {
+            ...baseJob,
+            collection: {
+              ...baseJob.collection,
+              placeId: "w3w:filled.count.soap",
+              address: "Near St Mary Street, Cardiff",
+              what3words: "filled.count.soap",
+            },
+          },
+        ],
+      });
+
+      const link = await screen.findByRole("link", {
+        name: "///filled.count.soap",
+      });
+      expect(link).toHaveAttribute("href", "https://w3w.co/filled.count.soap");
+      expect(screen.queryByRole("link", { name: /Directions/i })).toBeNull();
+      expect(screen.queryByText(/51\.52085/)).not.toBeInTheDocument();
+    });
+
+    it("does not show a what3words link for a Google place", async () => {
+      renderJobDetail();
+
+      expect(
+        await screen.findByText(baseJob.collection.address),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole("link", { name: /^\/\/\// }),
+      ).not.toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: /Directions/i })).toBeNull();
+    });
+
     it("does not repeat a postcode the address already contains", async () => {
       const address = "University Hospital of Wales, Cardiff CF14 4XW, UK";
       renderJobDetail({

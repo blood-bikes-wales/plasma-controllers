@@ -68,4 +68,40 @@ describe("JobEditHistory", () => {
     expect(screen.getByText(/Delivery blood bike group:/)).toBeInTheDocument();
     expect(screen.getByText(/Northumbria → —/)).toBeInTheDocument();
   });
+
+  it("shows a location change as the address and what3words words", () => {
+    render(
+      <JobEditHistory
+        edits={[
+          {
+            ...sampleEdit,
+            changes: [
+              {
+                field: "collection.location",
+                previous: {
+                  address: "Royal Glamorgan Hospital",
+                  latitude: 51.568,
+                  longitude: -3.391,
+                },
+                next: {
+                  address: "Near St Mary Street, Cardiff",
+                  what3words: "filled.count.soap",
+                  latitude: 51.52085,
+                  longitude: -3.19552,
+                },
+              },
+            ],
+          },
+        ]}
+      />,
+    );
+
+    expect(
+      screen.getByText(
+        /Royal Glamorgan Hospital → Near St Mary Street, Cardiff \(/, //filled.count.soap\)/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/51\.52085/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/\{/)).not.toBeInTheDocument();
+  });
 });

@@ -7,6 +7,7 @@ export type PlaceLocation = {
   postcode?: string | null;
   latitude: number;
   longitude: number;
+  what3words?: string | null;
 };
 
 /** Another blood bike group named on a journey-end handoff. */

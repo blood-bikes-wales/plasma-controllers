@@ -110,3 +110,38 @@ describe("JobLegsPanel waiting for an earlier leg", () => {
     expect(screen.getAllByText(/^Waiting for leg/)).toHaveLength(2);
   });
 });
+
+describe("JobLegsPanel what3words", () => {
+  it("links a map-picked place and leaves a Google place without words", () => {
+    const mapped = {
+      ...leg(
+        1,
+        "Near St Mary Street, Cardiff",
+        "University Hospital of Wales",
+        null,
+      ),
+      collection: {
+        ...leg(
+          1,
+          "Near St Mary Street, Cardiff",
+          "University Hospital of Wales",
+          null,
+        ).collection,
+        placeId: "w3w:filled.count.soap",
+        what3words: "filled.count.soap",
+      },
+    };
+
+    render(
+      <MemoryRouter>
+        <JobLegsPanel defaultExpanded legs={[mapped]} />
+      </MemoryRouter>,
+    );
+
+    expect(
+      screen.getByRole("link", { name: "///filled.count.soap" }),
+    ).toHaveAttribute("href", "https://w3w.co/filled.count.soap");
+    expect(screen.queryByRole("link", { name: /Directions/i })).toBeNull();
+    expect(screen.queryByText(/51\.52085/)).not.toBeInTheDocument();
+  });
+});

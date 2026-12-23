@@ -2,11 +2,13 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PlaceLocation } from "~/lib/jobs";
+import { MapPickerContext } from "~/lib/map-picker";
 import type { PlacesLookup } from "~/lib/places";
 import {
   clearSavedLocations,
   recordUsedLocations,
 } from "~/lib/saved-locations";
+import { stubMapPicker } from "../../tests/map-picker-fixtures";
 import { PlaceLocationField } from "./place-location-field";
 
 const GLAMORGAN: PlaceLocation = {
@@ -498,6 +500,144 @@ describe("PlaceLocationField", () => {
         screen.getByRole("button", { name: /Royal Glamorgan Hospital/ }),
       );
       expect(onChange).toHaveBeenCalledWith(WITH_POSTCODE);
+    });
+  });
+
+  describe("map picker", () => {
+    const MAPPED: PlaceLocation = {
+      placeId: "w3w:filled.count.soap",
+      address: "Near St Mary Street, Cardiff",
+      postcode: "CF10 1AA",
+      latitude: 51.52085,
+      longitude: -3.19552,
+      what3words: "filled.count.soap",
+    };
+
+    function renderWithMap(
+      props: Partial<{
+        value: PlaceLocation | null;
+        onChange: (value: PlaceLocation | null) => void;
+        lookup: PlacesLookup;
+      }> = {},
+    ) {
+      const stub = stubMapPicker({ zoom: 18 });
+      render(
+        <MapPickerContext value={stub.services}>
+          <PlaceLocationField
+            id="collection-location"
+            label="Collection location"
+            value={props.value ?? null}
+            onChange={props.onChange ?? (() => {})}
+            lookup={props.lookup ?? stubLookup()}
+          />
+        </MapPickerContext>,
+      );
+      return stub;
+    }
+
+    it("offers the map when place search is available", async () => {
+      renderWithMap();
+
+      expect(
+        await screen.findByRole("button", {
+          name: "Choose on map: Collection location",
+        }),
+      ).toBeInTheDocument();
+    });
+
+    it("promotes the map button when place search finds nothing", async () => {
+      const user = userEvent.setup();
+      renderWithMap({
+        lookup: stubLookup({ suggest: vi.fn(async () => []) }),
+      });
+
+      await screen.findByRole("button", {
+        name: "Choose on map: Collection location",
+      });
+      await user.type(
+        screen.getByRole("combobox", { name: "Collection location" }),
+        "zzzz",
+      );
+
+      expect(
+        await screen.findByText("No matches? Choose the spot on the map."),
+      ).toBeInTheDocument();
+    });
+
+    it("shows the what3words address on a selected map place", async () => {
+      renderWithMap({ value: MAPPED });
+
+      expect(
+        await screen.findByText("///filled.count.soap"),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", {
+          name: "Adjust on map: Collection location",
+        }),
+      ).toBeInTheDocument();
+    });
+
+    it("shows what3words on a saved map place", async () => {
+      const user = userEvent.setup();
+      recordUsedLocations([MAPPED]);
+      renderWithMap();
+
+      await screen.findByRole("button", {
+        name: "Choose on map: Collection location",
+      });
+      await user.click(
+        screen.getByRole("combobox", { name: "Collection location" }),
+      );
+
+      expect(screen.getByText("///filled.count.soap")).toBeInTheDocument();
+    });
+
+    it("confirms a map-picked location", async () => {
+      const user = userEvent.setup();
+      const onChange = vi.fn();
+      const stub = renderWithMap({ onChange });
+
+      await user.click(
+        await screen.findByRole("button", {
+          name: "Choose on map: Collection location",
+        }),
+      );
+      await waitFor(() => {
+        expect(stub.services.maps.createMap).toHaveBeenCalled();
+      });
+      await waitFor(() => {
+        expect(
+          screen.getByRole("button", { name: "Select centre of map" }),
+        ).toBeEnabled();
+      });
+      await waitFor(() => {
+        expect(
+          screen.getByRole("heading", {
+            name: "Choose on map: Collection location",
+          }),
+        ).toHaveFocus();
+      });
+
+      const point = { lat: 51.52085, lng: -3.19552 };
+      stub.tap(point);
+      stub.tap(point);
+      stub.tap(point);
+      await waitFor(() => {
+        expect(
+          screen.getByRole("button", { name: "Use this location" }),
+        ).toBeEnabled();
+      });
+      await user.click(
+        screen.getByRole("button", { name: "Use this location" }),
+      );
+
+      expect(onChange).toHaveBeenCalledWith(
+        expect.objectContaining({
+          placeId: "w3w:filled.count.soap",
+          what3words: "filled.count.soap",
+          postcode: "CF10 1AA",
+        }),
+      );
     });
   });
 });

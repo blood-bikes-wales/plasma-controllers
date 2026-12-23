@@ -57,11 +57,14 @@ type GooglePlacesLibrary = {
   PlacesService: new (attrContainer: HTMLElement) => PlacesService;
 };
 
+export interface GoogleMapsNamespace {
+  places?: GooglePlacesLibrary;
+  importLibrary?: (name: string) => Promise<unknown>;
+}
+
 declare global {
   interface GoogleNamespace {
-    maps?: {
-      places?: GooglePlacesLibrary;
-    };
+    maps?: GoogleMapsNamespace;
   }
 }
 
@@ -86,7 +89,7 @@ function mapsScriptSrc(apiKey: string): string {
   return `${MAPS_SCRIPT_BASE}?${params.toString()}`;
 }
 
-function loadMapsScript(): Promise<void> {
+export function loadMapsScript(): Promise<void> {
   if (typeof window === "undefined") {
     return Promise.reject(
       new Error("Place search is only available in the browser"),
@@ -110,9 +113,11 @@ function loadMapsScript(): Promise<void> {
     );
     if (existing) {
       existing.addEventListener("load", () => resolve());
-      existing.addEventListener("error", () =>
-        reject(new Error("Failed to load Google Maps")),
-      );
+      existing.addEventListener("error", () => {
+        existing.remove();
+        scriptLoadPromise = null;
+        reject(new Error("Failed to load Google Maps"));
+      });
       if (placesLibrary()) {
         resolve();
       }
@@ -125,6 +130,7 @@ function loadMapsScript(): Promise<void> {
     script.defer = true;
     script.onload = () => resolve();
     script.onerror = () => {
+      script.remove();
       scriptLoadPromise = null;
       reject(new Error("Failed to load Google Maps"));
     };

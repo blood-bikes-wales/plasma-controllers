@@ -253,6 +253,20 @@ describe("job edit helpers", () => {
     });
   });
 
+  it("keeps a map-picked what3words address on the draft", () => {
+    const job = {
+      ...baseJob,
+      collection: {
+        ...baseJob.collection,
+        placeId: "w3w:filled.count.soap",
+        what3words: "filled.count.soap",
+      },
+    };
+
+    expect(draftFromJob(job).collection.what3words).toBe("filled.count.soap");
+    expect(draftIsDirty(job, draftFromJob(job))).toBe(false);
+  });
+
   it("splits a Places address for display only", () => {
     expect(placeTitle("Singleton Hospital, Sketty Lane")).toBe(
       "Singleton Hospital",

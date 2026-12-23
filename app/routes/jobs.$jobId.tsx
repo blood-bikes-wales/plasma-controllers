@@ -25,6 +25,7 @@ import { Button, buttonVariants } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import { Textarea } from "~/components/ui/textarea";
+import { What3wordsAddress } from "~/components/what3words-address";
 import { useAuth } from "~/lib/auth";
 import {
   type CancellationReasonOption,
@@ -197,12 +198,19 @@ function PlaceBlock({ location }: { location: DeliveryJob["collection"] }) {
   const title = placeTitle(location.address);
   const subtitle = placeSubtitle(location.address, location.postcode);
   const groupName = location.bloodBikeGroup?.name?.trim() || null;
+  const words = location.what3words?.trim() || null;
+  const heading =
+    title || addressWithPostcode(location.address, location.postcode);
+  const hideTitle = words !== null && heading === `///${words}`;
 
   return (
     <div className="space-y-1">
-      <p className="text-lg font-bold text-bb-gray-900 dark:text-bb-gray-100">
-        {title || addressWithPostcode(location.address, location.postcode)}
-      </p>
+      {hideTitle ? null : (
+        <p className="text-lg font-bold text-bb-gray-900 dark:text-bb-gray-100">
+          {heading}
+        </p>
+      )}
+      {words ? <What3wordsAddress words={words} /> : null}
       {subtitle ? (
         <p className="text-base text-bb-gray-600 dark:text-bb-gray-300">
           {subtitle}

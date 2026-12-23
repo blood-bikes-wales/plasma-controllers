@@ -24,6 +24,11 @@ function formatValue(value: unknown): string {
 
   if (typeof value === "object") {
     const record = value as Record<string, unknown>;
+    if (typeof record.address === "string") {
+      return typeof record.what3words === "string" && record.what3words !== ""
+        ? `${record.address} (///${record.what3words})`
+        : record.address;
+    }
     if (typeof record.name === "string" && record.name.trim() !== "") {
       return record.name;
     }

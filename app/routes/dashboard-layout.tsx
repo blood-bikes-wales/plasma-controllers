@@ -2,7 +2,12 @@ import { NavLink, Outlet, useLocation } from "react-router";
 
 import { UserMenu } from "~/components/user-menu";
 import { useAuth } from "~/lib/auth";
-import { childNavForPath, navAreasForRole } from "~/lib/capabilities";
+import {
+  canCreateJobs,
+  childNavForPath,
+  navAreasForRole,
+} from "~/lib/capabilities";
+import { MapPickerContext, mapPickerServices } from "~/lib/map-picker";
 import { cn } from "~/lib/utils";
 
 function primaryNavLinkClass({ isActive }: { isActive: boolean }) {
@@ -80,7 +85,11 @@ export default function DashboardLayout() {
         ) : null}
       </header>
       <main className="flex-1 p-5">
-        <Outlet />
+        <MapPickerContext
+          value={canCreateJobs(activeRole) ? mapPickerServices : null}
+        >
+          <Outlet />
+        </MapPickerContext>
       </main>
     </div>
   );
