@@ -1,7 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 
 import { BikeAssignmentFields } from "~/components/bike-assignment-fields";
-import { FieldError } from "~/components/field-error";
 import { SearchableSelectField } from "~/components/searchable-select-field";
 import { Button } from "~/components/ui/button";
 import {
@@ -20,20 +19,16 @@ import {
 } from "~/lib/bike-assignment";
 import { formatRiderAreas, type ServiceAreaOption } from "~/lib/service-areas";
 import { errorMessage as shiftsErrorMessage } from "~/lib/shifts";
-import { cn } from "~/lib/utils";
 import { apiFieldErrors } from "~/lib/validation";
 
-/** The bike, start mileage and variance reason are only present when logging on with a bike now. */
 type LogonShiftInput = {
   riderId: string;
   riderName: string;
-  bikeId?: string;
-  bikeRegistration?: string;
-  startMileage?: number;
+  bikeId: string;
+  bikeRegistration: string;
+  startMileage: number;
   mileageVarianceReason?: string;
 };
-
-type BikeTiming = "now" | "later";
 
 type LogonShiftDrawerProps = {
   open: boolean;
@@ -54,9 +49,6 @@ type LogonShiftDrawerProps = {
 const SHEET_CONTENT_CLASS =
   "flex w-full max-w-full flex-col gap-0 bg-bb-gray-50 p-0 data-[side=right]:w-full data-[side=right]:max-w-full sm:max-w-xl data-[side=right]:sm:max-w-xl dark:bg-background";
 
-const RADIO_CARD_CLASS =
-  "flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border-2 bg-bb-white p-4 text-left transition-colors dark:bg-card";
-
 function errorMessage(caught: unknown, fallback: string): string {
   if (caught instanceof ApiError && caught.message) {
     return caught.message;
@@ -66,10 +58,6 @@ function errorMessage(caught: unknown, fallback: string): string {
 }
 
 function fieldTargetId(field: string): string {
-  if (field === "bikeTiming") {
-    return "logon-bike-timing";
-  }
-
   if (field === "bikeId") {
     return "logon-bike";
   }
@@ -100,7 +88,6 @@ export function LogonShiftDrawer({
   const baseTitleRef = useRef<string | null>(null);
 
   const [riderId, setRiderId] = useState<string | null>(null);
-  const [bikeTiming, setBikeTiming] = useState<BikeTiming | null>(null);
   const [showErrors, setShowErrors] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [fieldErrorMap, setFieldErrorMap] = useState<Record<string, string>>(
@@ -113,13 +100,11 @@ export function LogonShiftDrawer({
   const bikeAssignment = useBikeAssignment({
     bikes,
     rider: selectedRider,
-    optional: false,
   });
   const { reset: resetBikeAssignment } = bikeAssignment;
 
   const isDirty =
     riderId !== null ||
-    bikeTiming !== null ||
     bikeAssignment.bikeId !== null ||
     bikeAssignment.startMileage !== "" ||
     bikeAssignment.varianceReason !== "";
@@ -127,7 +112,6 @@ export function LogonShiftDrawer({
   useEffect(() => {
     if (!open) {
       setRiderId(null);
-      setBikeTiming(null);
       setShowErrors(false);
       setFormError(null);
       setFieldErrorMap({});
@@ -178,15 +162,9 @@ export function LogonShiftDrawer({
       next.riderId = "Select a rider";
     }
 
-    if (!bikeTiming) {
-      next.bikeTiming = "Choose when you will assign a bike";
-    }
-
-    if (bikeTiming === "now") {
-      Object.assign(next, bikeAssignment.errors);
-      if (!bikeAssignment.selectedBike && !next.bikeId) {
-        next.bikeId = "Select a bike";
-      }
+    Object.assign(next, bikeAssignment.errors);
+    if (selectedRider && !bikeAssignment.selectedBike && !next.bikeId) {
+      next.bikeId = "Select a bike";
     }
 
     return next;
@@ -203,15 +181,6 @@ export function LogonShiftDrawer({
     bikeAssignment.keepBikeFor(
       riders.find((rider) => rider.id === nextRiderId),
     );
-  }
-
-  function handleTimingChange(next: BikeTiming) {
-    setBikeTiming(next);
-    setFormError(null);
-    setFieldErrorMap({});
-    if (next === "later") {
-      bikeAssignment.reset();
-    }
   }
 
   function requestClose() {
@@ -252,27 +221,20 @@ export function LogonShiftDrawer({
       return;
     }
 
-    if (!selectedRider || !bikeTiming) {
+    if (!selectedRider || !bikeAssignment.assignment) {
       return;
     }
 
     const payload: LogonShiftInput = {
       riderId: selectedRider.id,
       riderName: selectedRider.name,
+      bikeId: bikeAssignment.assignment.bikeId,
+      bikeRegistration: bikeAssignment.assignment.bikeRegistration,
+      startMileage: bikeAssignment.assignment.startMileage,
     };
-
-    if (bikeTiming === "now") {
-      if (!bikeAssignment.assignment) {
-        return;
-      }
-
-      payload.bikeId = bikeAssignment.assignment.bikeId;
-      payload.bikeRegistration = bikeAssignment.assignment.bikeRegistration;
-      payload.startMileage = bikeAssignment.assignment.startMileage;
-      if (bikeAssignment.assignment.mileageVarianceReason) {
-        payload.mileageVarianceReason =
-          bikeAssignment.assignment.mileageVarianceReason;
-      }
+    if (bikeAssignment.assignment.mileageVarianceReason) {
+      payload.mileageVarianceReason =
+        bikeAssignment.assignment.mileageVarianceReason;
     }
 
     setIsPending(true);
@@ -300,13 +262,9 @@ export function LogonShiftDrawer({
   const validationErrors = showErrors ? collectErrors() : {};
   const mergedErrors = { ...validationErrors, ...fieldErrorMap };
   const errorEntries = Object.entries(mergedErrors);
-  const primaryLabel =
-    bikeTiming === "later" ? "Log on without a bike" : "Log on rider";
   const summaryRider = selectedRider?.name ?? "No rider chosen yet";
   const summaryBike =
-    bikeTiming === "later"
-      ? "No bike (assign later)"
-      : (bikeAssignment.selectedBike?.registration ?? "No bike chosen yet");
+    bikeAssignment.selectedBike?.registration ?? "No bike chosen yet";
 
   function focusField(fieldId: string) {
     const target = document.getElementById(fieldId);
@@ -328,7 +286,7 @@ export function LogonShiftDrawer({
             Log on rider
           </SheetTitle>
           <SheetDescription className="text-base text-bb-gray-600 dark:text-bb-gray-300">
-            Start a rider’s shift. Assign a bike now or later.
+            Start a rider’s shift with a bike and its start mileage.
           </SheetDescription>
         </SheetHeader>
 
@@ -434,65 +392,7 @@ export function LogonShiftDrawer({
               </p>
             ) : null}
 
-            <fieldset className="space-y-3" id="logon-bike-timing">
-              <legend className="text-base font-semibold text-bb-gray-900 dark:text-bb-gray-100">
-                When will you assign a bike?
-              </legend>
-              <p className="text-base text-bb-gray-600 dark:text-bb-gray-300">
-                Choose one option.
-              </p>
-              <label
-                className={cn(
-                  RADIO_CARD_CLASS,
-                  bikeTiming === "now"
-                    ? "border-bb-navy dark:border-bb-navy-light"
-                    : "border-bb-gray-200 dark:border-bb-gray-700",
-                )}
-              >
-                <input
-                  type="radio"
-                  name="logon-bike-timing"
-                  className="mt-1 size-5 accent-bb-navy"
-                  checked={bikeTiming === "now"}
-                  onChange={() => handleTimingChange("now")}
-                />
-                <span>
-                  <span className="block text-base font-semibold text-bb-gray-900 dark:text-bb-gray-100">
-                    Assign a bike now
-                  </span>
-                  <span className="mt-1 block text-base text-bb-gray-600 dark:text-bb-gray-300">
-                    Choose the bike and check its start mileage.
-                  </span>
-                </span>
-              </label>
-              <label
-                className={cn(
-                  RADIO_CARD_CLASS,
-                  bikeTiming === "later"
-                    ? "border-bb-navy dark:border-bb-navy-light"
-                    : "border-bb-gray-200 dark:border-bb-gray-700",
-                )}
-              >
-                <input
-                  type="radio"
-                  name="logon-bike-timing"
-                  className="mt-1 size-5 accent-bb-navy"
-                  checked={bikeTiming === "later"}
-                  onChange={() => handleTimingChange("later")}
-                />
-                <span>
-                  <span className="block text-base font-semibold text-bb-gray-900 dark:text-bb-gray-100">
-                    Assign a bike later
-                  </span>
-                  <span className="mt-1 block text-base text-bb-gray-600 dark:text-bb-gray-300">
-                    Log the rider on without a bike.
-                  </span>
-                </span>
-              </label>
-              <FieldError message={mergedErrors.bikeTiming} />
-            </fieldset>
-
-            {bikeTiming === "now" ? (
+            {selectedRider ? (
               <section
                 className="space-y-4"
                 aria-labelledby="logon-bike-details"
@@ -513,16 +413,6 @@ export function LogonShiftDrawer({
                   requireSearchOrReveal
                 />
               </section>
-            ) : null}
-
-            {bikeTiming === "later" ? (
-              <p
-                role="status"
-                className="rounded-xl bg-bb-status-active-bg px-4 py-3 text-base text-bb-status-active-text dark:bg-bb-navy-light/20 dark:text-blue-100"
-              >
-                The rider will be on duty with no bike assigned. Choose Assign
-                bike on their shift when you’re ready.
-              </p>
             ) : null}
           </div>
 
@@ -547,7 +437,7 @@ export function LogonShiftDrawer({
                   void handleSubmit();
                 }}
               >
-                {isPending ? "Logging on…" : primaryLabel}
+                {isPending ? "Logging on…" : "Log on rider"}
               </Button>
               <Button
                 type="button"

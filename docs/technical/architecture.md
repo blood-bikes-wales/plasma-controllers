@@ -117,7 +117,7 @@ All calls go through `apiFetch` with `Authorization: Bearer <google_id_token>` u
 | `GET/POST/PATCH /cancellation-reasons` | `cancellation-reasons.ts` | Cancel form reasons; trustee/admin manage the list at `/operations/cancellation-reasons` |
 | `POST /jobs/:id/relay` | `jobs.ts` | Convert to relay with rendezvous points |
 | `GET /shifts/active` | `shifts.ts` | On-duty riders |
-| `POST /shifts/logon` | `shifts.ts` | Start shift |
+| `POST /shifts/logon` | `shifts.ts` | Start shift; `bikeId` and `startMileage` are required |
 | `POST /shifts/:id/logoff` | `shifts.ts` | End shift |
 | `GET /bikes`, `GET /volunteers` | `shifts.ts` | Logon form options. Each volunteer carries `areas` (service-area codes); the logon drawer lists only bikes whose `area` is one of the chosen rider's `areas` |
 | `GET /directory/volunteers` | `directory.ts` | Search volunteers |

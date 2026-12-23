@@ -55,13 +55,13 @@ describe("bikesInRiderAreas", () => {
 });
 
 describe("noBikesMessage", () => {
-  it("explains how to continue without a bike when none are available", () => {
+  it("explains when no bike can be chosen", () => {
     expect(noBikesMessage(undefined)).toMatch(/Choose a rider first/);
     expect(noBikesMessage({ id: "r", name: "R", areas: [] })).toMatch(
-      /without a bike/,
+      /no area role/,
     );
     expect(noBikesMessage({ id: "r", name: "R", areas: ["E"] })).toMatch(
-      /assign one later/,
+      /No bikes are available/,
     );
   });
 });

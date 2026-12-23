@@ -86,10 +86,10 @@ export function noBikesMessage(rider: RiderOption | undefined): string {
   }
 
   if (rider.areas.length === 0) {
-    return "This rider has no area role in Three Rings, so no bike can be assigned. You can still log them on without a bike.";
+    return "This rider has no area role in Three Rings, so no bike can be assigned.";
   }
 
-  return "No bikes are available in this rider's area. You can log them on without a bike and assign one later.";
+  return "No bikes are available in this rider's area.";
 }
 
 /** Requires a variance reason once the start mileage differs from `bike.lastRecordedMileage`. */
@@ -119,21 +119,15 @@ function createBikeAssignmentSchema(bikes: BikeOption[]) {
 }
 
 /**
- * The bike-picking state shared by the logon and assign-bike drawers: a bike
- * from the rider's areas, its prefilled start mileage and the variance reason.
- *
- * With `optional` set, leaving the bike empty is valid (`assignment` is null
- * and `isValid` is true); otherwise a bike is required. Log-on “Assign a bike
- * now” must pass `optional: false` so an empty bike is never treated as later.
+ * The bike-picking state for logon: a bike from the rider's areas, its
+ * prefilled start mileage and the variance reason.
  */
 export function useBikeAssignment({
   bikes,
   rider,
-  optional,
 }: {
   bikes: BikeOption[];
   rider: RiderOption | undefined;
-  optional: boolean;
 }) {
   const [bikeId, setBikeId] = useState<string | null>(null);
   const [startMileage, setStartMileage] = useState("");
@@ -150,14 +144,13 @@ export function useBikeAssignment({
     startMileageValue !== null &&
     startMileageValue !== selectedBike.lastRecordedMileage;
 
-  const skipped = optional && !selectedBike;
   const result = createBikeAssignmentSchema(riderBikes).safeParse({
     bikeId: selectedBike?.id ?? "",
     startMileage,
     mileageVarianceReason: varianceReason,
   });
-  const errors = skipped ? {} : fieldErrors(result);
-  const isValid = skipped || result.success;
+  const errors = fieldErrors(result);
+  const isValid = result.success;
   const parsedMileage =
     result.success && selectedBike
       ? parseMileageInput(result.data.startMileage)
@@ -215,7 +208,7 @@ export function useBikeAssignment({
       bikes.find((bike) => bike.id === bikeId)?.registration ?? "the bike";
     selectBike(null);
     setClearedBikeNotice(
-      `${previousRegistration} is not in this rider’s area, so it was cleared. Choose another bike, or assign a bike later.`,
+      `${previousRegistration} is not in this rider’s area, so it was cleared. Choose another bike.`,
     );
   }
 

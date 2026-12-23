@@ -22,10 +22,9 @@ export type ActiveShift = {
   id: string;
   riderId: string;
   riderName: string;
-  /** Null while the rider is on duty without a bike. */
-  bikeId: string | null;
-  bikeRegistration: string | null;
-  startMileage: number | null;
+  bikeId: string;
+  bikeRegistration: string;
+  startMileage: number;
   startedAt: string;
   mileageVarianceReason?: string | null;
   /** Three Rings shift type (e.g. Milk, Sepsis); null when unrostered or unknown. */
@@ -36,15 +35,8 @@ export type ActiveShift = {
   rosterEndsAt?: string | null;
 };
 
-/** Send `bikeId` and `startMileage` together, or neither to log on without a bike. */
 export type LogonShiftPayload = {
   riderId: string;
-  bikeId?: string;
-  startMileage?: number;
-  mileageVarianceReason?: string;
-};
-
-export type AssignShiftBikePayload = {
   bikeId: string;
   startMileage: number;
   mileageVarianceReason?: string;
@@ -54,8 +46,7 @@ export type AssignShiftBikePayload = {
 export type BikeKeptAt = "lockup" | "home";
 
 export type LogoffShiftPayload = {
-  /** Omitted, with `bikeKeptAt`, when the shift never had a bike. */
-  endMileage?: number;
+  endMileage: number;
   faults?: string;
   bikeKeptAt?: BikeKeptAt;
   /** Only sent when the mileage change reaches `SILLY_MILEAGE_THRESHOLD`. */
@@ -97,16 +88,6 @@ export async function logonShift(
   payload: LogonShiftPayload,
 ): Promise<ActiveShift> {
   return apiFetch<ActiveShift>("/shifts/logon", {
-    method: "POST",
-    body: JSON.stringify(payload),
-  });
-}
-
-export async function assignShiftBike(
-  shiftId: string,
-  payload: AssignShiftBikePayload,
-): Promise<ActiveShift> {
-  return apiFetch<ActiveShift>(`/shifts/${shiftId}/bike`, {
     method: "POST",
     body: JSON.stringify(payload),
   });
@@ -189,13 +170,6 @@ export function errorMessage(error: unknown, fallback: string): string {
   return fallback;
 }
 
-/** Local list filter for active shifts (does not change the on-duty total). */
-export type BikeAssignmentFilter = "all" | "unassigned" | "assigned";
-
-export function shiftHasBike(shift: ActiveShift): boolean {
-  return shift.bikeId !== null && shift.bikeRegistration !== null;
-}
-
 export function matchesShiftSearch(query: string, shift: ActiveShift): boolean {
   const normalized = query.trim().toLowerCase();
   if (!normalized) {
@@ -205,33 +179,9 @@ export function matchesShiftSearch(query: string, shift: ActiveShift): boolean {
   return shift.riderName.toLowerCase().includes(normalized);
 }
 
-export function matchesBikeAssignmentFilter(
-  filter: BikeAssignmentFilter,
-  shift: ActiveShift,
-): boolean {
-  if (filter === "all") {
-    return true;
-  }
-
-  if (filter === "unassigned") {
-    return !shiftHasBike(shift);
-  }
-
-  return shiftHasBike(shift);
-}
-
 export function filterActiveShifts(
   shifts: readonly ActiveShift[],
   query: string,
-  bikeFilter: BikeAssignmentFilter,
 ): ActiveShift[] {
-  return shifts.filter(
-    (shift) =>
-      matchesShiftSearch(query, shift) &&
-      matchesBikeAssignmentFilter(bikeFilter, shift),
-  );
-}
-
-export function unassignedShiftCount(shifts: readonly ActiveShift[]): number {
-  return shifts.filter((shift) => !shiftHasBike(shift)).length;
+  return shifts.filter((shift) => matchesShiftSearch(query, shift));
 }
