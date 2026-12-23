@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -72,11 +72,14 @@ async function selectOption(
   );
 }
 
-async function chooseTiming(
+async function selectAvailableBike(
   user: ReturnType<typeof userEvent.setup>,
-  label: RegExp,
+  registration: string,
 ) {
-  await user.click(screen.getByRole("radio", { name: label }));
+  await user.click(
+    screen.getByRole("button", { name: "Show available bikes" }),
+  );
+  await user.click(await screen.findByRole("option", { name: registration }));
 }
 
 describe("LogonShiftDrawer", () => {
@@ -87,76 +90,45 @@ describe("LogonShiftDrawer", () => {
       screen.getByRole("heading", { name: "Log on rider", level: 2 }),
     ).toBeInTheDocument();
     expect(
-      screen.getByText("Start a rider’s shift. Assign a bike now or later."),
+      screen.getByText(
+        "Start a rider’s shift with a bike and its start mileage.",
+      ),
     ).toBeInTheDocument();
     expect(screen.queryByRole("option")).not.toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(
       screen.queryByLabelText("Start mileage (miles)"),
     ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("radio", { name: /Assign a bike/ }),
+    ).not.toBeInTheDocument();
   });
 
-  it("requires an explicit timing choice and does not treat an empty bike as later", async () => {
+  it("requires a rider and a bike before logging on", async () => {
     const user = userEvent.setup();
     const { onLogon } = renderDrawer();
 
-    await selectOption(user, "Rider", "Sarah Jones");
     await user.click(screen.getByRole("button", { name: "Log on rider" }));
 
     expect(await screen.findByText("There is a problem")).toBeInTheDocument();
-    expect(
-      screen.getAllByText("Choose when you will assign a bike").length,
-    ).toBeGreaterThan(0);
+    expect(screen.getAllByText("Select a rider").length).toBeGreaterThan(0);
     expect(onLogon).not.toHaveBeenCalled();
-  });
-
-  it("logs on without a bike when later is chosen, omitting bike fields from the request", async () => {
-    const user = userEvent.setup();
-    const { onLogon, onOpenChange, onLoggedOn } = renderDrawer();
 
     await selectOption(user, "Rider", "Sarah Jones");
-    await chooseTiming(user, /Assign a bike later/);
-
-    expect(
-      screen.getByText(/on duty with no bike assigned/i),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByLabelText("Bike registration"),
-    ).not.toBeInTheDocument();
-
-    await user.click(
-      screen.getByRole("button", { name: "Log on without a bike" }),
-    );
-
-    await waitFor(() => expect(onLogon).toHaveBeenCalledTimes(1));
-    expect(onLogon).toHaveBeenCalledWith({
-      riderId: "r1",
-      riderName: "Sarah Jones",
-    });
-    expect(onOpenChange).toHaveBeenCalledWith(false);
-    expect(onLoggedOn).toHaveBeenCalledWith({
-      riderId: "r1",
-      riderName: "Sarah Jones",
-    });
-  });
-
-  it("requires bike and mileage for now, and submits them together", async () => {
-    const user = userEvent.setup();
-    const { onLogon } = renderDrawer();
-
-    await selectOption(user, "Rider", "Sarah Jones");
-    await chooseTiming(user, /Assign a bike now/);
     await user.click(screen.getByRole("button", { name: "Log on rider" }));
 
     expect(
       (await screen.findAllByText("Select a bike")).length,
     ).toBeGreaterThan(0);
     expect(onLogon).not.toHaveBeenCalled();
+  });
 
-    await user.click(
-      screen.getByRole("button", { name: "Show available bikes" }),
-    );
-    await user.click(await screen.findByRole("option", { name: "CF12 ABC" }));
+  it("requires bike and mileage, and submits them together", async () => {
+    const user = userEvent.setup();
+    const { onLogon } = renderDrawer();
+
+    await selectOption(user, "Rider", "Sarah Jones");
+    await selectAvailableBike(user, "CF12 ABC");
     await user.click(screen.getByRole("button", { name: "Log on rider" }));
 
     await waitFor(() => expect(onLogon).toHaveBeenCalledTimes(1));
@@ -169,40 +141,12 @@ describe("LogonShiftDrawer", () => {
     });
   });
 
-  it("clears a previously filled now branch when switching to later", async () => {
-    const user = userEvent.setup();
-    const { onLogon } = renderDrawer();
-
-    await selectOption(user, "Rider", "Sarah Jones");
-    await chooseTiming(user, /Assign a bike now/);
-    await user.click(
-      screen.getByRole("button", { name: "Show available bikes" }),
-    );
-    await user.click(await screen.findByRole("option", { name: "CF12 ABC" }));
-    expect(screen.getByLabelText("Start mileage (miles)")).toHaveValue("15234");
-
-    await chooseTiming(user, /Assign a bike later/);
-    await user.click(
-      screen.getByRole("button", { name: "Log on without a bike" }),
-    );
-
-    await waitFor(() => expect(onLogon).toHaveBeenCalledTimes(1));
-    expect(onLogon).toHaveBeenCalledWith({
-      riderId: "r1",
-      riderName: "Sarah Jones",
-    });
-  });
-
   it("accepts grouped mileage and requires a variance reason when it differs", async () => {
     const user = userEvent.setup();
     const { onLogon } = renderDrawer();
 
     await selectOption(user, "Rider", "Sarah Jones");
-    await chooseTiming(user, /Assign a bike now/);
-    await user.click(
-      screen.getByRole("button", { name: "Show available bikes" }),
-    );
-    await user.click(await screen.findByRole("option", { name: "CF12 ABC" }));
+    await selectAvailableBike(user, "CF12 ABC");
 
     const mileage = screen.getByLabelText("Start mileage (miles)");
     await user.clear(mileage);
@@ -237,11 +181,7 @@ describe("LogonShiftDrawer", () => {
     const { onLogon } = renderDrawer();
 
     await selectOption(user, "Rider", "Sarah Jones");
-    await chooseTiming(user, /Assign a bike now/);
-    await user.click(
-      screen.getByRole("button", { name: "Show available bikes" }),
-    );
-    await user.click(await screen.findByRole("option", { name: "CF12 ABC" }));
+    await selectAvailableBike(user, "CF12 ABC");
     const mileage = screen.getByLabelText("Start mileage (miles)");
     await user.clear(mileage);
     await user.type(mileage, "15.5");
@@ -266,11 +206,9 @@ describe("LogonShiftDrawer", () => {
     const onOpenChange = vi.fn();
     renderDrawer({ onLogon, onOpenChange });
 
-    await selectOption(user, "Rider", "Priya Patel");
-    await chooseTiming(user, /Assign a bike later/);
-    await user.click(
-      screen.getByRole("button", { name: "Log on without a bike" }),
-    );
+    await selectOption(user, "Rider", "Sarah Jones");
+    await selectAvailableBike(user, "CF12 ABC");
+    await user.click(screen.getByRole("button", { name: "Log on rider" }));
 
     expect(await screen.findByText("Logging on…")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Logging on…" })).toBeDisabled();
@@ -280,7 +218,7 @@ describe("LogonShiftDrawer", () => {
     release();
     expect(await screen.findByText("Service unavailable")).toBeInTheDocument();
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
-    expect(screen.getByDisplayValue("Priya Patel")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("Sarah Jones")).toBeInTheDocument();
   });
 
   it("offers discard protection for Cancel after edits", async () => {
@@ -319,11 +257,7 @@ describe("LogonShiftDrawer", () => {
     await selectOption(user, "Rider", "Sarah Jones");
     expect(screen.getByText("East area")).toBeInTheDocument();
 
-    await chooseTiming(user, /Assign a bike now/);
-    await user.click(
-      screen.getByRole("button", { name: "Show available bikes" }),
-    );
-    await user.click(await screen.findByRole("option", { name: "CF12 ABC" }));
+    await selectAvailableBike(user, "CF12 ABC");
 
     await user.click(screen.getByRole("button", { name: "Change rider" }));
     await selectOption(user, "Rider", "Mark Evans");
@@ -339,7 +273,6 @@ describe("LogonShiftDrawer", () => {
     renderDrawer();
 
     await selectOption(user, "Rider", "Sarah Jones");
-    await chooseTiming(user, /Assign a bike now/);
 
     await user.click(
       screen.getByRole("combobox", { name: "Bike registration" }),
@@ -369,11 +302,7 @@ describe("LogonShiftDrawer", () => {
     });
 
     await selectOption(user, "Rider", "Sarah Jones");
-    await chooseTiming(user, /Assign a bike now/);
-    await user.click(
-      screen.getByRole("button", { name: "Show available bikes" }),
-    );
-    await user.click(await screen.findByRole("option", { name: "CF12 ABC" }));
+    await selectAvailableBike(user, "CF12 ABC");
 
     const card = screen.getByTestId("last-shift-note");
     expect(card).toHaveTextContent("Rear brake feels soft");
@@ -390,11 +319,7 @@ describe("LogonShiftDrawer", () => {
     const { onLogon } = renderDrawer();
 
     await selectOption(user, "Rider", "Sarah Jones");
-    await chooseTiming(user, /Assign a bike now/);
-    await user.click(
-      screen.getByRole("button", { name: "Show available bikes" }),
-    );
-    await user.click(await screen.findByRole("option", { name: "CF12 ABC" }));
+    await selectAvailableBike(user, "CF12 ABC");
 
     await user.click(screen.getByLabelText("Start mileage (miles)"));
     await user.keyboard("{Enter}");

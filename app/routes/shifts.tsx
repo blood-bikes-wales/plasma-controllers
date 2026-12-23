@@ -7,7 +7,6 @@ import {
   useState,
 } from "react";
 
-import { AssignBikeDrawer } from "~/components/assign-bike-drawer";
 import { LogoffShiftDrawer } from "~/components/logoff-shift-drawer";
 import {
   LogonShiftDrawer,
@@ -19,7 +18,7 @@ import { Card, CardContent } from "~/components/ui/card";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import { useAuth } from "~/lib/auth";
-import { type BikeAssignment, formatMileageMiles } from "~/lib/bike-assignment";
+import { formatMileageMiles } from "~/lib/bike-assignment";
 import { Role } from "~/lib/roles";
 import {
   fetchServiceAreas,
@@ -28,8 +27,6 @@ import {
 } from "~/lib/service-areas";
 import {
   type ActiveShift,
-  assignShiftBike,
-  type BikeAssignmentFilter,
   type Bike as BikeRecord,
   errorMessage,
   fetchActiveShifts,
@@ -42,8 +39,6 @@ import {
   logoffShift,
   logonShift,
   type RiderOption,
-  shiftHasBike,
-  unassignedShiftCount,
 } from "~/lib/shifts";
 
 import type { Route } from "./+types/shifts";
@@ -60,21 +55,18 @@ function ActiveShiftCard({
   serviceAreas,
   canManage,
   onLogoff,
-  onAssignBike,
 }: {
   shift: ActiveShift;
   rider?: RiderOption;
   serviceAreas: ServiceAreaOption[];
   canManage: boolean;
   onLogoff: () => void;
-  onAssignBike: () => void;
 }) {
   const shiftType = shift.shiftType?.trim();
   const rosterWindow = formatRosterWindow(
     shift.rosterStartsAt,
     shift.rosterEndsAt,
   );
-  const hasBike = shiftHasBike(shift);
   const areaLabel = rider ? formatRiderAreas(rider.areas, serviceAreas) : null;
 
   return (
@@ -104,40 +96,26 @@ function ActiveShiftCard({
           </div>
         </div>
 
-        {hasBike ? (
-          <div className="space-y-2 rounded-xl bg-bb-gray-50 px-4 py-4 dark:bg-bb-gray-900/40">
-            <div className="flex items-center gap-2 text-base font-semibold text-bb-gray-700 dark:text-bb-gray-200">
-              <Bike className="size-5 shrink-0" aria-hidden="true" />
-              Assigned bike
-            </div>
-            <p className="font-mono text-lg font-bold text-bb-gray-900 dark:text-bb-gray-100">
-              {shift.bikeRegistration}
-            </p>
-            {shift.startMileage !== null ? (
-              <p className="text-base text-bb-gray-600 dark:text-bb-gray-300">
-                Start mileage{" "}
-                <span className="font-semibold text-bb-gray-900 dark:text-bb-gray-100">
-                  {formatMileageMiles(shift.startMileage)} miles
-                </span>
-              </p>
-            ) : null}
-            {shift.mileageVarianceReason ? (
-              <p className="text-base text-bb-warning">
-                Mileage variance: {shift.mileageVarianceReason}
-              </p>
-            ) : null}
+        <div className="space-y-2 rounded-xl bg-bb-gray-50 px-4 py-4 dark:bg-bb-gray-900/40">
+          <div className="flex items-center gap-2 text-base font-semibold text-bb-gray-700 dark:text-bb-gray-200">
+            <Bike className="size-5 shrink-0" aria-hidden="true" />
+            Assigned bike
           </div>
-        ) : (
-          <div className="space-y-1 rounded-xl bg-bb-gray-50 px-4 py-4 dark:bg-bb-gray-900/40">
-            <div className="flex items-center gap-2 text-base font-semibold text-bb-gray-700 dark:text-bb-gray-200">
-              <Bike className="size-5 shrink-0" aria-hidden="true" />
-              Bike not assigned
-            </div>
-            <p className="text-base text-bb-gray-600 dark:text-bb-gray-300">
-              Assign a bike when the rider has one.
+          <p className="font-mono text-lg font-bold text-bb-gray-900 dark:text-bb-gray-100">
+            {shift.bikeRegistration}
+          </p>
+          <p className="text-base text-bb-gray-600 dark:text-bb-gray-300">
+            Start mileage{" "}
+            <span className="font-semibold text-bb-gray-900 dark:text-bb-gray-100">
+              {formatMileageMiles(shift.startMileage)} miles
+            </span>
+          </p>
+          {shift.mileageVarianceReason ? (
+            <p className="text-base text-bb-warning">
+              Mileage variance: {shift.mileageVarianceReason}
             </p>
-          </div>
-        )}
+          ) : null}
+        </div>
 
         <div className="mt-auto space-y-3 border-t border-bb-gray-100 pt-4 dark:border-bb-gray-700">
           {rosterWindow ? (
@@ -158,18 +136,6 @@ function ActiveShiftCard({
           </div>
           {canManage ? (
             <div className="flex flex-wrap items-center gap-3">
-              {!hasBike ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="h-12 min-h-11 flex-1 gap-2 rounded-bb-button border-2 border-bb-navy px-5 text-base font-bold text-bb-navy hover:bg-bb-navy/5 dark:border-bb-navy-light dark:text-bb-navy-light"
-                  aria-label={`Assign bike for ${shift.riderName}`}
-                  onClick={onAssignBike}
-                >
-                  <Bike className="size-5 shrink-0" aria-hidden="true" />
-                  Assign bike
-                </Button>
-              ) : null}
               <Button
                 type="button"
                 variant="ghost"
@@ -200,9 +166,7 @@ export default function ShiftsPage() {
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [isLogonOpen, setIsLogonOpen] = useState(false);
   const [logoffShiftId, setLogoffShiftId] = useState<string | null>(null);
-  const [assignShiftId, setAssignShiftId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
-  const [bikeFilter, setBikeFilter] = useState<BikeAssignmentFilter>("all");
 
   const load = useCallback(async () => {
     const [nextShifts, nextBikes, nextRiders, nextAreas] = await Promise.all([
@@ -215,15 +179,6 @@ export default function ShiftsPage() {
     setBikes(nextBikes);
     setRiders(nextRiders);
     setServiceAreas(nextAreas);
-  }, []);
-
-  const refreshAvailability = useCallback(async () => {
-    const [nextBikes, nextShifts] = await Promise.all([
-      fetchBikes(),
-      fetchActiveShifts(),
-    ]);
-    setBikes(nextBikes);
-    setActiveShifts(nextShifts);
   }, []);
 
   useEffect(() => {
@@ -253,12 +208,7 @@ export default function ShiftsPage() {
     [activeShifts],
   );
   const onShiftBikeIds = useMemo(
-    () =>
-      new Set(
-        activeShifts.flatMap((shift) =>
-          shift.bikeId === null ? [] : [shift.bikeId],
-        ),
-      ),
+    () => new Set(activeShifts.map((shift) => shift.bikeId)),
     [activeShifts],
   );
 
@@ -269,28 +219,15 @@ export default function ShiftsPage() {
   const shiftToLogoff = activeShifts.find(
     (shift) => shift.id === logoffShiftId,
   );
-  const shiftToAssign = activeShifts.find(
-    (shift) => shift.id === assignShiftId,
-  );
-  const assignRider = riders.find(
-    (rider) => rider.id === shiftToAssign?.riderId,
-  );
 
   const onDutyCount = activeShifts.length;
-  const unassignedCount = unassignedShiftCount(activeShifts);
   const visibleShifts = useMemo(
-    () => filterActiveShifts(activeShifts, searchQuery, bikeFilter),
-    [activeShifts, searchQuery, bikeFilter],
+    () => filterActiveShifts(activeShifts, searchQuery),
+    [activeShifts, searchQuery],
   );
-  const filtersActive = searchQuery.trim() !== "" || bikeFilter !== "all";
+  const filtersActive = searchQuery.trim() !== "";
 
   function clearFilters() {
-    setSearchQuery("");
-    setBikeFilter("all");
-  }
-
-  function showUnassignedRiders() {
-    setBikeFilter("unassigned");
     setSearchQuery("");
   }
 
@@ -300,14 +237,6 @@ export default function ShiftsPage() {
     }
 
     return `${count} riders on duty`;
-  }
-
-  function unassignedLinkLabel(count: number): string {
-    if (count === 1) {
-      return "1 rider has no bike assigned";
-    }
-
-    return `${count} riders have no bike assigned`;
   }
 
   async function handleLogon(input: LogonShiftInput) {
@@ -322,35 +251,8 @@ export default function ShiftsPage() {
   }
 
   function handleLoggedOn(input: LogonShiftInput) {
-    if (input.bikeRegistration) {
-      setSuccessMessage(
-        `${input.riderName} is on duty with bike ${input.bikeRegistration}.`,
-      );
-      return;
-    }
-
-    setSuccessMessage(`${input.riderName} is on duty with no bike assigned.`);
-  }
-
-  async function handleAssignBike(shiftId: string, assignment: BikeAssignment) {
-    setError(null);
-    const updated = await assignShiftBike(shiftId, {
-      bikeId: assignment.bikeId,
-      startMileage: assignment.startMileage,
-      mileageVarianceReason: assignment.mileageVarianceReason,
-    });
-    setActiveShifts((current) =>
-      current.map((item) => (item.id === shiftId ? updated : item)),
-    );
-  }
-
-  function handleAssigned(details: {
-    shiftId: string;
-    riderName: string;
-    assignment: BikeAssignment;
-  }) {
     setSuccessMessage(
-      `${details.riderName} is on duty with bike ${details.assignment.bikeRegistration}.`,
+      `${input.riderName} is on duty with bike ${input.bikeRegistration}.`,
     );
   }
 
@@ -359,7 +261,7 @@ export default function ShiftsPage() {
     try {
       await logoffShift(shiftId, result);
       const shift = activeShifts.find((item) => item.id === shiftId);
-      if (shift?.bikeId && result.endMileage !== undefined) {
+      if (shift) {
         const { endMileage } = result;
         // This log off is now the bike's latest shift: its faults replace the
         // old note, and no faults clears it (the API trims and drops blanks).
@@ -442,10 +344,6 @@ export default function ShiftsPage() {
               serviceAreas={serviceAreas}
               canManage={canManage}
               onLogoff={() => setLogoffShiftId(shift.id)}
-              onAssignBike={() => {
-                setSuccessMessage(null);
-                setAssignShiftId(shift.id);
-              }}
             />
           </li>
         ))}
@@ -467,7 +365,8 @@ export default function ShiftsPage() {
               </Badge>
             </div>
             <p className="text-base text-bb-gray-600 dark:text-bb-gray-300">
-              Log riders on and assign their bikes.
+              Log riders on with a bike, and log them off at the end of the
+              shift.
             </p>
           </div>
           {canManage ? (
@@ -500,65 +399,32 @@ export default function ShiftsPage() {
 
         {!isLoading && onDutyCount > 0 ? (
           <div className="space-y-4">
-            <div className="flex flex-col gap-4 lg:flex-row lg:items-end">
-              <div className="min-w-0 flex-1 space-y-2">
-                <Label
-                  htmlFor="shift-rider-search"
-                  className="text-base font-semibold text-bb-gray-900 dark:text-bb-gray-100"
-                >
-                  Search riders on duty
-                </Label>
-                <div className="relative">
-                  <Search
-                    className="pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2 text-bb-gray-500"
-                    aria-hidden="true"
-                  />
-                  <Input
-                    id="shift-rider-search"
-                    type="search"
-                    placeholder="Enter a name"
-                    value={searchQuery}
-                    onChange={(event) => setSearchQuery(event.target.value)}
-                    className="h-12 min-h-11 border-bb-gray-300 bg-bb-white pl-10 text-base dark:bg-input/30"
-                  />
-                </div>
-              </div>
-              <div className="w-full space-y-2 lg:w-56">
-                <Label
-                  htmlFor="shift-bike-filter"
-                  className="text-base font-semibold text-bb-gray-900 dark:text-bb-gray-100"
-                >
-                  Bike assignment
-                </Label>
-                <select
-                  id="shift-bike-filter"
-                  value={bikeFilter}
-                  onChange={(event) =>
-                    setBikeFilter(event.target.value as BikeAssignmentFilter)
-                  }
-                  className="flex h-12 min-h-11 w-full rounded-lg border border-bb-gray-300 bg-bb-white px-3 text-base text-bb-gray-900 outline-none focus-visible:border-bb-navy-light focus-visible:ring-3 focus-visible:ring-bb-navy-light dark:bg-input/30 dark:text-bb-gray-100"
-                >
-                  <option value="all">All riders</option>
-                  <option value="unassigned">Bike not assigned</option>
-                  <option value="assigned">Bike assigned</option>
-                </select>
+            <div className="space-y-2">
+              <Label
+                htmlFor="shift-rider-search"
+                className="text-base font-semibold text-bb-gray-900 dark:text-bb-gray-100"
+              >
+                Search riders on duty
+              </Label>
+              <div className="relative">
+                <Search
+                  className="pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2 text-bb-gray-500"
+                  aria-hidden="true"
+                />
+                <Input
+                  id="shift-rider-search"
+                  type="search"
+                  placeholder="Enter a name"
+                  value={searchQuery}
+                  onChange={(event) => setSearchQuery(event.target.value)}
+                  className="h-12 min-h-11 border-bb-gray-300 bg-bb-white pl-10 text-base dark:bg-input/30"
+                />
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 text-base">
-              <p className="text-bb-gray-700 dark:text-bb-gray-200">
-                {onDutySummary(onDutyCount)}
-              </p>
-              {unassignedCount > 0 ? (
-                <button
-                  type="button"
-                  className="min-h-11 font-semibold text-bb-navy underline underline-offset-2 hover:text-bb-navy-light dark:text-bb-navy-light"
-                  onClick={showUnassignedRiders}
-                >
-                  {unassignedLinkLabel(unassignedCount)}
-                </button>
-              ) : null}
-            </div>
+            <p className="text-base text-bb-gray-700 dark:text-bb-gray-200">
+              {onDutySummary(onDutyCount)}
+            </p>
           </div>
         ) : null}
 
@@ -578,27 +444,6 @@ export default function ShiftsPage() {
         serviceAreas={serviceAreas}
         onLogon={handleLogon}
         onLoggedOn={handleLoggedOn}
-      />
-      <AssignBikeDrawer
-        open={assignShiftId !== null}
-        onOpenChange={(open) => {
-          if (!open) setAssignShiftId(null);
-        }}
-        shift={
-          shiftToAssign
-            ? {
-                id: shiftToAssign.id,
-                riderName: shiftToAssign.riderName,
-                startedAt: shiftToAssign.startedAt,
-              }
-            : undefined
-        }
-        rider={assignRider}
-        bikes={availableBikes}
-        serviceAreas={serviceAreas}
-        onAssign={handleAssignBike}
-        onAssigned={handleAssigned}
-        onRefreshAvailability={refreshAvailability}
       />
       <LogoffShiftDrawer
         open={logoffShiftId !== null}

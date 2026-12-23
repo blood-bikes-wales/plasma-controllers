@@ -5,7 +5,6 @@ import {
   filterActiveShifts,
   formatRosterWindow,
   formatShiftStartedAt,
-  unassignedShiftCount,
 } from "~/lib/shifts";
 
 afterEach(() => {
@@ -26,9 +25,9 @@ const shifts: ActiveShift[] = [
     id: "b",
     riderId: "2",
     riderName: "Sarah Jones",
-    bikeId: null,
-    bikeRegistration: null,
-    startMileage: null,
+    bikeId: "b2",
+    bikeRegistration: "CF12 ABC",
+    startMileage: 200,
     startedAt: "2026-08-28T09:00:00.000Z",
   },
 ];
@@ -78,23 +77,8 @@ describe("formatRosterWindow", () => {
 
 describe("filterActiveShifts", () => {
   it("filters by rider name without changing the source list", () => {
-    const filtered = filterActiveShifts(shifts, "sarah", "all");
+    const filtered = filterActiveShifts(shifts, "sarah");
     expect(filtered.map((shift) => shift.riderName)).toEqual(["Sarah Jones"]);
     expect(shifts).toHaveLength(2);
-  });
-
-  it("filters by bike assignment", () => {
-    expect(
-      filterActiveShifts(shifts, "", "unassigned").map((shift) => shift.id),
-    ).toEqual(["b"]);
-    expect(
-      filterActiveShifts(shifts, "", "assigned").map((shift) => shift.id),
-    ).toEqual(["a"]);
-  });
-});
-
-describe("unassignedShiftCount", () => {
-  it("counts shifts without a bike", () => {
-    expect(unassignedShiftCount(shifts)).toBe(1);
   });
 });

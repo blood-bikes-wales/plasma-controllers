@@ -43,14 +43,14 @@ export const mockMikeShift: ActiveShift = {
   startedAt: "2026-08-28T08:15:00.000Z",
 };
 
-/** Sarah Jones (area E) is on duty with no bike yet. */
-export const mockSarahBikelessShift: ActiveShift = {
+/** Sarah Jones (area E) is on duty with CF12 ABC. */
+export const mockSarahShift: ActiveShift = {
   id: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
   riderId: "100001",
   riderName: "Sarah Jones",
-  bikeId: null,
-  bikeRegistration: null,
-  startMileage: null,
+  bikeId: "11111111-1111-1111-1111-111111111111",
+  bikeRegistration: "CF12 ABC",
+  startMileage: 15234,
   startedAt: "2026-08-28T09:00:00.000Z",
 };
 
@@ -92,8 +92,8 @@ export function stubShiftsFetch(
     if (url.includes("/shifts/logon") && method === "POST") {
       const payload = JSON.parse(String(init?.body ?? "{}")) as {
         riderId: string;
-        bikeId?: string;
-        startMileage?: number;
+        bikeId: string;
+        startMileage: number;
         mileageVarianceReason?: string;
       };
       const rider = riders.find(
@@ -104,33 +104,14 @@ export function stubShiftsFetch(
         id: crypto.randomUUID(),
         riderId: payload.riderId,
         riderName: rider?.name ?? "Unknown",
-        bikeId: payload.bikeId ?? null,
-        bikeRegistration: payload.bikeId ? (bike?.registration ?? "") : null,
-        startMileage: payload.startMileage ?? null,
+        bikeId: payload.bikeId,
+        bikeRegistration: bike?.registration ?? "",
+        startMileage: payload.startMileage,
         startedAt: new Date().toISOString(),
         mileageVarianceReason: payload.mileageVarianceReason ?? null,
       };
       shifts.push(shift);
       return jsonResponse(shift, 201);
-    }
-
-    const assignMatch = url.match(/\/shifts\/([^/]+)\/bike/);
-    if (assignMatch && method === "POST") {
-      const payload = JSON.parse(String(init?.body ?? "{}")) as {
-        bikeId: string;
-        startMileage: number;
-        mileageVarianceReason?: string;
-      };
-      const shift = shifts.find((candidate) => candidate.id === assignMatch[1]);
-      const bike = bikes.find((candidate) => candidate.id === payload.bikeId);
-      if (!shift || !bike) {
-        return jsonResponse({ message: "Not found" }, 404);
-      }
-      shift.bikeId = bike.id;
-      shift.bikeRegistration = bike.registration;
-      shift.startMileage = payload.startMileage;
-      shift.mileageVarianceReason = payload.mileageVarianceReason ?? null;
-      return jsonResponse(shift);
     }
 
     const logoffMatch = url.match(/\/shifts\/([^/]+)\/logoff/);

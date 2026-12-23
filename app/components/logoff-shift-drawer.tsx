@@ -22,9 +22,8 @@ import { fieldErrors } from "~/lib/validation";
 type LogoffShiftSummary = {
   id: string;
   riderName: string;
-  /** Null when the rider never had a bike: no mileage or bike location is asked for. */
-  bikeRegistration: string | null;
-  startMileage: number | null;
+  bikeRegistration: string;
+  startMileage: number;
   startedAt: string;
 };
 
@@ -98,23 +97,12 @@ function createLogoffShiftSchema(startMileage: number) {
     });
 }
 
-/** A shift with no bike only has optional faults to record. */
-const logoffWithoutBikeSchema = z.object({
-  endMileage: z.string(),
-  faults: z.string(),
-  mileageExplanation: z.string(),
-});
-
 function drawerDescription(shift: LogoffShiftSummary | undefined): string {
   if (!shift) {
     return "Record the end mileage and any faults for this shift.";
   }
 
-  if (shift.bikeRegistration) {
-    return `Record the end mileage and any faults for ${shift.riderName}'s shift on ${shift.bikeRegistration}.`;
-  }
-
-  return `Record any faults for ${shift.riderName}'s shift. No bike was assigned.`;
+  return `Record the end mileage and any faults for ${shift.riderName}'s shift on ${shift.bikeRegistration}.`;
 }
 
 function bikeLocationLabel(keptAtHome: boolean): string {
@@ -152,10 +140,8 @@ export function LogoffShiftDrawer({
     });
   }, [open, titleId]);
 
-  const hasBike =
-    shift?.startMileage !== null && shift?.startMileage !== undefined;
   const startMileage = shift?.startMileage ?? 0;
-  const change = hasBike ? mileageChange(startMileage, endMileage) : null;
+  const change = shift ? mileageChange(startMileage, endMileage) : null;
   const needsExplanation =
     change !== null &&
     isSillyMileageChange(startMileage, startMileage + change);
@@ -166,9 +152,7 @@ export function LogoffShiftDrawer({
     }
   }, [needsExplanation]);
 
-  const schema = hasBike
-    ? createLogoffShiftSchema(startMileage)
-    : logoffWithoutBikeSchema;
+  const schema = createLogoffShiftSchema(startMileage);
   const result = schema.safeParse({ endMileage, faults, mileageExplanation });
   const errors = fieldErrors(result);
   const canSubmit = !!shift && result.success;
@@ -179,11 +163,6 @@ export function LogoffShiftDrawer({
 
   function handleSubmit() {
     if (!shift || !result.success) {
-      return;
-    }
-
-    if (!hasBike) {
-      onLogoff(shift.id, { faults: result.data.faults.trim() || undefined });
       return;
     }
 
@@ -200,7 +179,7 @@ export function LogoffShiftDrawer({
   }
 
   const summaryRider = shift?.riderName ?? "No rider";
-  const summaryBike = shift?.bikeRegistration ?? "No bike assigned";
+  const summaryBike = shift?.bikeRegistration ?? "No bike";
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -228,60 +207,49 @@ export function LogoffShiftDrawer({
                 <p className="text-base font-semibold text-bb-gray-900 dark:text-bb-gray-100">
                   {shift.riderName}
                 </p>
-                {shift.bikeRegistration ? (
-                  <p className="text-base text-bb-gray-600 dark:text-bb-gray-300">
-                    Bike{" "}
-                    <span className="font-mono font-semibold text-bb-gray-900 dark:text-bb-gray-100">
-                      {shift.bikeRegistration}
-                    </span>
-                  </p>
-                ) : null}
-                {!shift.bikeRegistration ? (
-                  <p className="text-base text-bb-gray-600 dark:text-bb-gray-300">
-                    No bike assigned
-                  </p>
-                ) : null}
+                <p className="text-base text-bb-gray-600 dark:text-bb-gray-300">
+                  Bike{" "}
+                  <span className="font-mono font-semibold text-bb-gray-900 dark:text-bb-gray-100">
+                    {shift.bikeRegistration}
+                  </span>
+                </p>
                 <p className="text-base text-bb-gray-600 dark:text-bb-gray-300">
                   On duty since {shift.startedAt}
                 </p>
-                {hasBike ? (
-                  <p className="text-base text-bb-gray-600 dark:text-bb-gray-300">
-                    Start mileage{" "}
-                    <span className="font-semibold text-bb-gray-900 dark:text-bb-gray-100">
-                      {formatMileageMiles(startMileage)} miles
-                    </span>
-                  </p>
-                ) : null}
+                <p className="text-base text-bb-gray-600 dark:text-bb-gray-300">
+                  Start mileage{" "}
+                  <span className="font-semibold text-bb-gray-900 dark:text-bb-gray-100">
+                    {formatMileageMiles(startMileage)} miles
+                  </span>
+                </p>
               </div>
             ) : null}
 
-            {hasBike ? (
-              <div className="space-y-2">
-                <Label
-                  htmlFor="logoff-end-mileage"
-                  className="text-base font-semibold text-bb-gray-900 dark:text-bb-gray-100"
-                >
-                  End mileage (miles)
-                </Label>
-                <p
-                  id="logoff-end-mileage-hint"
-                  className="text-base text-bb-gray-600 dark:text-bb-gray-300"
-                >
-                  Check this against the bike’s odometer.
-                </p>
-                <Input
-                  id="logoff-end-mileage"
-                  inputMode="numeric"
-                  value={endMileage}
-                  onChange={(event) => setEndMileage(event.target.value)}
-                  className="h-12 min-h-11 text-base dark:bg-input/30"
-                  placeholder="e.g. 15298"
-                  aria-invalid={!!errors.endMileage}
-                  aria-describedby="logoff-end-mileage-hint"
-                />
-                <FieldError message={errors.endMileage} />
-              </div>
-            ) : null}
+            <div className="space-y-2">
+              <Label
+                htmlFor="logoff-end-mileage"
+                className="text-base font-semibold text-bb-gray-900 dark:text-bb-gray-100"
+              >
+                End mileage (miles)
+              </Label>
+              <p
+                id="logoff-end-mileage-hint"
+                className="text-base text-bb-gray-600 dark:text-bb-gray-300"
+              >
+                Check this against the bike’s odometer.
+              </p>
+              <Input
+                id="logoff-end-mileage"
+                inputMode="numeric"
+                value={endMileage}
+                onChange={(event) => setEndMileage(event.target.value)}
+                className="h-12 min-h-11 text-base dark:bg-input/30"
+                placeholder="e.g. 15298"
+                aria-invalid={!!errors.endMileage}
+                aria-describedby="logoff-end-mileage-hint"
+              />
+              <FieldError message={errors.endMileage} />
+            </div>
 
             {needsExplanation ? (
               <div className="space-y-3 rounded-xl border border-bb-warning bg-bb-warning-light px-4 py-4 dark:bg-bb-warning/20">
@@ -310,26 +278,24 @@ export function LogoffShiftDrawer({
               </div>
             ) : null}
 
-            {hasBike ? (
-              <div className="flex items-center justify-between gap-4 rounded-xl bg-bb-white px-4 py-4 ring-1 ring-bb-gray-200 dark:bg-card dark:ring-bb-gray-700">
-                <div className="space-y-1">
-                  <Label
-                    htmlFor="logoff-bike-location"
-                    className="text-base font-semibold text-bb-gray-900 dark:text-bb-gray-100"
-                  >
-                    Bike location
-                  </Label>
-                  <p className="text-base text-bb-gray-600 dark:text-bb-gray-300">
-                    {bikeLocationLabel(keptAtHome)}
-                  </p>
-                </div>
-                <Switch
-                  id="logoff-bike-location"
-                  checked={keptAtHome}
-                  onCheckedChange={setKeptAtHome}
-                />
+            <div className="flex items-center justify-between gap-4 rounded-xl bg-bb-white px-4 py-4 ring-1 ring-bb-gray-200 dark:bg-card dark:ring-bb-gray-700">
+              <div className="space-y-1">
+                <Label
+                  htmlFor="logoff-bike-location"
+                  className="text-base font-semibold text-bb-gray-900 dark:text-bb-gray-100"
+                >
+                  Bike location
+                </Label>
+                <p className="text-base text-bb-gray-600 dark:text-bb-gray-300">
+                  {bikeLocationLabel(keptAtHome)}
+                </p>
               </div>
-            ) : null}
+              <Switch
+                id="logoff-bike-location"
+                checked={keptAtHome}
+                onCheckedChange={setKeptAtHome}
+              />
+            </div>
 
             <div className="space-y-2">
               <Label

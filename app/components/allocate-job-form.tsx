@@ -108,9 +108,7 @@ export function AllocateJobForm({
         onChange={handleChange}
         options={shifts.map((shift) => ({
           value: shift.id,
-          label: shift.bikeRegistration
-            ? `${shift.riderName} · ${shift.bikeRegistration}`
-            : shift.riderName,
+          label: `${shift.riderName} · ${shift.bikeRegistration}`,
         }))}
         placeholder={
           isChange

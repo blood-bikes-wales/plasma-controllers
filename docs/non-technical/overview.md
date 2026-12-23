@@ -19,7 +19,7 @@ It is the controller-facing product for day-to-day dispatch work. Brand and visu
 1. A controller opens the app and signs in with their **Blood Bikes Wales Google account**.
 2. If they hold more than one role (e.g. controller and rider), they **choose which role** to use for this session.
 3. On **Jobs**, they see live work from the system — filter by status, search, open a job, create new jobs with hospital addresses, assign riders, and progress jobs through collection and delivery. Relay jobs can be set up with handover points.
-4. On **Shifts**, they see who is on duty and can log riders on or off (controllers/admins).
+4. On **Shifts**, they see who is on duty and can log riders on with a bike, then log them off (controllers/admins).
 5. On **Directory**, they search for volunteers (by name, role, or area) or bikes (by registration) without loading full lists upfront.
 6. **Sign out** clears the session and returns to the login screen.
 
