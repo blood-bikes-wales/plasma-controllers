@@ -1556,6 +1556,7 @@ describe("NewJobForm service areas from the places", () => {
       await user.click(
         screen.getByRole("radio", { name: /Standard job|Standard/ }),
       );
+      await chooseContents(user, "Blood samples");
       await user.click(screen.getByRole("button", { name: "Create job" }));
 
       await waitFor(() => expect(createJob).toHaveBeenCalledOnce());
@@ -1931,6 +1932,7 @@ describe("NewJobForm service areas from the places", () => {
       await user.click(
         screen.getByRole("radio", { name: /Standard job|Standard/ }),
       );
+      await chooseContents(user, "Blood samples");
       await user.click(screen.getByRole("button", { name: "Create job" }));
 
       await waitFor(() => expect(createJob).toHaveBeenCalledOnce());
@@ -1998,6 +2000,73 @@ describe("NewJobForm contents", () => {
     expect(screen.getByLabelText("Contents")).toHaveValue("Platelets");
   });
 
+  it("hides the contents picker for a milk job, submits Milk, and clears it when switched back to Standard", async () => {
+    const user = userEvent.setup();
+    const createJob = vi.fn().mockResolvedValue(CREATED_JOB);
+    render(
+      <NewJobForm
+        serviceAreas={mockServiceAreas}
+        jobContents={mockJobContents}
+        onCancel={() => {}}
+        placesLookup={stubLookup()}
+        createJob={createJob}
+      />,
+    );
+
+    await user.click(
+      screen.getByRole("radio", { name: /Milk collection|Milk/ }),
+    );
+    expect(
+      screen.queryByRole("combobox", { name: "Contents" }),
+    ).not.toBeInTheDocument();
+
+    // Switching back to Standard clears Milk and shows the filtered contents picker.
+    await user.click(
+      screen.getByRole("radio", { name: /Standard job|Standard/ }),
+    );
+    const field = screen.getByRole("combobox", { name: "Contents" });
+    expect(field).toHaveValue("");
+    await user.click(field);
+    expect(
+      screen.getAllByRole("option").map((option) => option.textContent),
+    ).toEqual(["Blood samples", "Milk", "Platelets"]);
+
+    // Switch back to Milk and submit — contents is automatically sent as "Milk".
+    await user.click(
+      screen.getByRole("radio", { name: /Milk collection|Milk/ }),
+    );
+    expect(
+      screen.queryByRole("combobox", { name: "Contents" }),
+    ).not.toBeInTheDocument();
+
+    await user.type(
+      screen.getByLabelText(/Caller's name|Caller name/),
+      "Dr. Smith",
+    );
+    await user.type(screen.getByLabelText("Contact number"), "029 2074 7747");
+    await user.type(screen.getByLabelText(/Amount of milk/), "2.5");
+    await user.type(screen.getByLabelText(/Mother's name/), "Jane Doe");
+    await user.type(screen.getByLabelText(/Mother's phone/), "07700 900123");
+    await user.type(screen.getByLabelText("Collect from"), "Royal");
+    await user.click(
+      await screen.findByRole("option", { name: COLLECTION.address }),
+    );
+    await screen.findByDisplayValue(COLLECTION.address);
+    await user.type(screen.getByLabelText("Deliver to"), "University");
+    await user.click(
+      await screen.findByRole("option", { name: DELIVERY.address }),
+    );
+    await screen.findByDisplayValue(DELIVERY.address);
+    await revealServiceAreas(user);
+    await user.click(screen.getByRole("checkbox", { name: "East" }));
+    await user.click(screen.getByRole("button", { name: "Create job" }));
+
+    await waitFor(() => expect(createJob).toHaveBeenCalledOnce());
+    expect(createJob).toHaveBeenCalledWith(
+      expect.objectContaining({ jobType: "milk", contents: "Milk" }),
+    );
+  });
+
   it("sends the chosen entry's name as the contents", async () => {
     const user = userEvent.setup();
     const createJob = vi.fn().mockResolvedValue(CREATED_JOB);
@@ -2026,14 +2095,14 @@ describe("NewJobForm contents", () => {
       await screen.findByRole("option", { name: DELIVERY.address }),
     );
     await screen.findByDisplayValue(DELIVERY.address);
-    await chooseContents(user, "Milk");
+    await chooseContents(user, "Platelets");
     await revealServiceAreas(user);
     await user.click(screen.getByRole("checkbox", { name: "East" }));
     await user.click(screen.getByRole("button", { name: "Create job" }));
 
     await waitFor(() => expect(createJob).toHaveBeenCalledOnce());
     expect(createJob).toHaveBeenCalledWith(
-      expect.objectContaining({ contents: "Milk" }),
+      expect.objectContaining({ contents: "Platelets" }),
     );
   });
 

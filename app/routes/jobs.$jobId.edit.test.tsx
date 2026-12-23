@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   createMemoryRouter,
@@ -44,6 +44,7 @@ function renderEditor(path = `/jobs/${mockActiveJobs[0].id}/edit`) {
 }
 
 afterEach(() => {
+  cleanup();
   clearAuthToken();
   clearActiveRole();
   vi.unstubAllGlobals();
@@ -122,5 +123,29 @@ describe("Job edit page", () => {
     expect(
       await screen.findByRole("heading", { name: /^Collection$/i }),
     ).toBeInTheDocument();
+  });
+
+  it("hides Milk on standard jobs, hides contents on milk jobs, and clears Milk when switching back to standard", async () => {
+    const user = userEvent.setup();
+    renderEditor();
+
+    await screen.findByRole("heading", { name: /Edit JB-1042/i });
+
+    const contentsSelect = screen.getByLabelText(/^Contents$/i);
+    const standardOptions = Array.from(
+      contentsSelect.querySelectorAll("option"),
+    ).map((opt) => opt.textContent);
+    expect(standardOptions).not.toContain("Milk");
+
+    await user.click(screen.getByRole("radio", { name: /^Milk$/i }));
+    expect(screen.queryByLabelText(/^Contents$/i)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("radio", { name: /^Standard$/i }));
+    const restoredSelect = screen.getByLabelText(/^Contents$/i);
+    expect(restoredSelect).toHaveValue("");
+    const restoredOptions = Array.from(
+      restoredSelect.querySelectorAll("option"),
+    ).map((opt) => opt.textContent);
+    expect(restoredOptions).not.toContain("Milk");
   });
 });

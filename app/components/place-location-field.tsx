@@ -295,15 +295,33 @@ export function PlaceLocationField({
           </p>
         ) : null}
         {mapPicker ? (
-          <Button
-            type="button"
-            variant="outline"
-            className="min-h-11"
-            aria-label={`Adjust on map: ${label}`}
-            onClick={() => setPickerOpen(true)}
-          >
-            Adjust on map
-          </Button>
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-bb-gray-300 bg-bb-gray-50 px-3.5 py-2.5 dark:border-bb-gray-700 dark:bg-bb-gray-900/40">
+            <div className="space-y-0.5">
+              <p className="text-sm font-medium text-bb-gray-800 dark:text-bb-gray-100">
+                Need to be more specific?{" "}
+                <span className="font-normal text-bb-gray-500 dark:text-bb-gray-400">
+                  (optional)
+                </span>
+              </p>
+              <p className="text-xs text-bb-gray-600 dark:text-bb-gray-300">
+                {value.what3words
+                  ? "Adjust the exact pin on the map."
+                  : "Pin the exact entrance or drop-off point on the map."}
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              className="min-h-11 shrink-0 bg-bb-white dark:bg-card"
+              aria-label={`what3words: ${label}`}
+              onClick={() => setPickerOpen(true)}
+            >
+              <span aria-hidden="true" className="mr-1 font-bold text-bb-cta">
+                {"///"}
+              </span>
+              what3words
+            </Button>
+          </div>
         ) : null}
         {mapPicker && pickerOpen ? (
           <MapLocationPicker
@@ -403,20 +421,32 @@ export function PlaceLocationField({
         </div>
       ) : null}
       {mapPicker ? (
-        <div className="space-y-1">
-          {noMatches ? (
-            <p className="text-sm text-bb-gray-600 dark:text-bb-gray-300">
-              No matches? Choose the spot on the map.
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-bb-gray-300 bg-bb-gray-50 px-3.5 py-2.5 dark:border-bb-gray-700 dark:bg-bb-gray-900/40">
+          <div className="space-y-0.5">
+            <p className="text-sm font-medium text-bb-gray-800 dark:text-bb-gray-100">
+              Unable to find an address?
             </p>
-          ) : null}
+            <p className="text-xs text-bb-gray-600 dark:text-bb-gray-300">
+              Pin the exact spot on the map.
+            </p>
+          </div>
           <Button
             type="button"
             variant={noMatches ? "default" : "outline"}
-            className="min-h-11"
+            className={
+              noMatches
+                ? "min-h-11 shrink-0"
+                : "min-h-11 shrink-0 bg-bb-white dark:bg-card"
+            }
             aria-label={`Choose on map: ${label}`}
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => setPickerOpen(true)}
           >
+            {noMatches ? null : (
+              <span aria-hidden="true" className="mr-1 font-bold text-bb-cta">
+                {"///"}
+              </span>
+            )}
             Choose on map
           </Button>
         </div>

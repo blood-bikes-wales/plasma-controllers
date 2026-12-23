@@ -4,9 +4,12 @@ import { ApiError, apiFetch } from "~/lib/api-client";
 import {
   createJobContent,
   fetchJobContents,
+  isMilkContents,
   jobContentErrorMessage,
+  milkContentsName,
   selectableJobContents,
   sortJobContents,
+  standardJobContents,
   updateJobContent,
 } from "~/lib/job-contents";
 
@@ -82,6 +85,39 @@ describe("selectableJobContents", () => {
         { id: "3", name: "Milk" },
       ]).map((entry) => entry.name),
     ).toEqual(["Blood samples", "Milk"]);
+  });
+});
+
+describe("isMilkContents / standardJobContents / milkContentsName", () => {
+  it("matches Milk case-insensitively with surrounding whitespace", () => {
+    expect(isMilkContents("Milk")).toBe(true);
+    expect(isMilkContents("  milk ")).toBe(true);
+    expect(isMilkContents("Donor milk")).toBe(false);
+    expect(isMilkContents("")).toBe(false);
+    expect(isMilkContents(null)).toBe(false);
+  });
+
+  it("filters Milk out of standardJobContents", () => {
+    expect(
+      standardJobContents([
+        { id: "1", name: "Blood samples" },
+        { id: "2", name: "Milk" },
+        { id: "3", name: "Other" },
+      ]).map((entry) => entry.name),
+    ).toEqual(["Blood samples", "Other"]);
+  });
+
+  it("resolves the active Milk catalogue name or falls back to Milk", () => {
+    expect(
+      milkContentsName([
+        { id: "1", name: "Blood samples", active: true },
+        { id: "2", name: "milk", active: true },
+      ]),
+    ).toBe("milk");
+    expect(milkContentsName([{ id: "1", name: "Milk", active: false }])).toBe(
+      "Milk",
+    );
+    expect(milkContentsName(null)).toBe("Milk");
   });
 });
 

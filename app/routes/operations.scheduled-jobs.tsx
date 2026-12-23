@@ -19,7 +19,9 @@ import {
 import { canManageScheduledJobs } from "~/lib/capabilities";
 import {
   fetchJobContents,
+  isMilkContents,
   type JobContentOption,
+  milkContentsName,
   selectableJobContents,
 } from "~/lib/job-contents";
 import {
@@ -242,7 +244,9 @@ function draftProblems(form: ScheduleFormState): string[] {
     if (isOtherContentsName(job.contents) && job.otherContents.trim() === "") {
       problems.push(`${label}: describe the other contents.`);
     }
-    if (job.jobType === "milk") {
+    const needsMilkAmount =
+      job.jobType === "milk" || isMilkContents(job.contents);
+    if (needsMilkAmount) {
       const amount = Number(job.milkAmount);
       if (!job.milkAmount || Number.isNaN(amount) || amount <= 0) {
         problems.push(`${label}: enter how much milk is being collected.`);
@@ -250,6 +254,8 @@ function draftProblems(form: ScheduleFormState): string[] {
       if (amount > MAX_MILK_MILLILITRES) {
         problems.push(`${label}: milk quantity is too large.`);
       }
+    }
+    if (job.jobType === "milk") {
       if (job.motherName.trim() === "") {
         problems.push(`${label}: enter the mother's name.`);
       }
@@ -282,7 +288,7 @@ function draftToPayloadJob(job: JobDraft): ScheduleJob {
           }
         : null,
     milkMillilitres:
-      job.jobType === "milk" && job.milkAmount
+      (job.jobType === "milk" || isMilkContents(job.contents)) && job.milkAmount
         ? Math.round(Number(job.milkAmount))
         : null,
     isBereavement: job.jobType === "milk" ? job.isBereavement : false,
@@ -358,6 +364,7 @@ function JobTypeSelect({
 }) {
   return (
     <select
+      aria-label="Job type"
       className={SELECT_CLASS}
       value={value}
       onChange={(event) => onChange(event.target.value as JobType)}
@@ -382,6 +389,7 @@ function ContentsSelect({
 }) {
   return (
     <select
+      aria-label="Contents"
       className={SELECT_CLASS}
       value={value}
       onChange={(event) => onChange(event.target.value)}
@@ -478,7 +486,24 @@ function JobDraftCard({
             </Label>
             <JobTypeSelect
               value={job.jobType}
-              onChange={(value) => set("jobType", value)}
+              onChange={(value) => {
+                if (value === "milk") {
+                  onChange({
+                    ...job,
+                    jobType: "milk",
+                    contents: milkContentsName(contents),
+                    otherContents: "",
+                  });
+                  return;
+                }
+                onChange({
+                  ...job,
+                  jobType: "standard",
+                  ...(isMilkContents(job.contents)
+                    ? { contents: "", otherContents: "" }
+                    : {}),
+                });
+              }}
             />
           </div>
           <div className="space-y-2">
@@ -546,7 +571,7 @@ function JobDraftCard({
           />
         </div>
 
-        {job.jobType === "milk" ? (
+        {job.jobType === "milk" || isMilkContents(job.contents) ? (
           <div className="space-y-4 rounded-xl border border-bb-gray-200 p-3 dark:border-bb-gray-700">
             <div className="space-y-2">
               <Label
@@ -565,47 +590,58 @@ function JobDraftCard({
                 onChange={(event) => set("milkAmount", event.target.value)}
               />
             </div>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-2">
-                <Label
-                  htmlFor={`mother-name-${job.key}`}
-                  className="text-bb-gray-700 dark:text-bb-gray-300"
-                >
-                  Mother's name
-                </Label>
-                <Input
-                  id={`mother-name-${job.key}`}
-                  className={INPUT_CLASS}
-                  value={job.motherName}
-                  onChange={(event) => set("motherName", event.target.value)}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label
-                  htmlFor={`mother-phone-${job.key}`}
-                  className="text-bb-gray-700 dark:text-bb-gray-300"
-                >
-                  Mother's phone
-                </Label>
-                <Input
-                  id={`mother-phone-${job.key}`}
-                  className={INPUT_CLASS}
-                  value={job.motherPhone}
-                  onChange={(event) =>
-                    set("motherPhone", formatUkPhoneInput(event.target.value))
-                  }
-                />
-              </div>
-            </div>
-            <label className="flex min-h-11 items-center gap-3 text-base font-medium text-bb-gray-900 dark:text-bb-gray-100">
-              <input
-                type="checkbox"
-                className="size-5 shrink-0 rounded border-bb-gray-300 accent-bb-cta"
-                checked={job.isBereavement}
-                onChange={(event) => set("isBereavement", event.target.checked)}
-              />
-              Bereavement job
-            </label>
+            {job.jobType === "milk" ? (
+              <>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-2">
+                    <Label
+                      htmlFor={`mother-name-${job.key}`}
+                      className="text-bb-gray-700 dark:text-bb-gray-300"
+                    >
+                      Mother's name
+                    </Label>
+                    <Input
+                      id={`mother-name-${job.key}`}
+                      className={INPUT_CLASS}
+                      value={job.motherName}
+                      onChange={(event) =>
+                        set("motherName", event.target.value)
+                      }
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label
+                      htmlFor={`mother-phone-${job.key}`}
+                      className="text-bb-gray-700 dark:text-bb-gray-300"
+                    >
+                      Mother's phone
+                    </Label>
+                    <Input
+                      id={`mother-phone-${job.key}`}
+                      className={INPUT_CLASS}
+                      value={job.motherPhone}
+                      onChange={(event) =>
+                        set(
+                          "motherPhone",
+                          formatUkPhoneInput(event.target.value),
+                        )
+                      }
+                    />
+                  </div>
+                </div>
+                <label className="flex min-h-11 items-center gap-3 text-base font-medium text-bb-gray-900 dark:text-bb-gray-100">
+                  <input
+                    type="checkbox"
+                    className="size-5 shrink-0 rounded border-bb-gray-300 accent-bb-cta"
+                    checked={job.isBereavement}
+                    onChange={(event) =>
+                      set("isBereavement", event.target.checked)
+                    }
+                  />
+                  Bereavement job
+                </label>
+              </>
+            ) : null}
           </div>
         ) : null}
 
@@ -650,31 +686,35 @@ function JobDraftCard({
           </div>
         </div>
 
-        <div className="space-y-2">
-          <Label className="text-bb-gray-700 dark:text-bb-gray-300">
-            Contents
-          </Label>
-          <ContentsSelect
-            value={job.contents}
-            onChange={(value) => set("contents", value)}
-            contents={contents}
-          />
-        </div>
-        {isOtherContentsName(job.contents) ? (
-          <div className="space-y-2">
-            <Label
-              htmlFor={`other-contents-${job.key}`}
-              className="text-bb-gray-700 dark:text-bb-gray-300"
-            >
-              Describe the other contents
-            </Label>
-            <Input
-              id={`other-contents-${job.key}`}
-              className={INPUT_CLASS}
-              value={job.otherContents}
-              onChange={(event) => set("otherContents", event.target.value)}
-            />
-          </div>
+        {job.jobType !== "milk" ? (
+          <>
+            <div className="space-y-2">
+              <Label className="text-bb-gray-700 dark:text-bb-gray-300">
+                Contents
+              </Label>
+              <ContentsSelect
+                value={job.contents}
+                onChange={(value) => set("contents", value)}
+                contents={contents}
+              />
+            </div>
+            {isOtherContentsName(job.contents) ? (
+              <div className="space-y-2">
+                <Label
+                  htmlFor={`other-contents-${job.key}`}
+                  className="text-bb-gray-700 dark:text-bb-gray-300"
+                >
+                  Describe the other contents
+                </Label>
+                <Input
+                  id={`other-contents-${job.key}`}
+                  className={INPUT_CLASS}
+                  value={job.otherContents}
+                  onChange={(event) => set("otherContents", event.target.value)}
+                />
+              </div>
+            ) : null}
+          </>
         ) : null}
       </CardContent>
     </Card>

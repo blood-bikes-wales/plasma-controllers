@@ -330,4 +330,34 @@ describe("MapLocationPicker", () => {
       expect(createMap).toHaveBeenCalledTimes(2);
     });
   });
+
+  it("draws the what3words grid when zoomed in and clears it when zoomed out", async () => {
+    const stub = stubMapPicker({ zoom: 18 });
+    await openPicker(stub, {
+      initialLocation: {
+        placeId: "ChIJ-uhw",
+        address: "UHW",
+        latitude: 51.5,
+        longitude: -3.2,
+      },
+    });
+
+    stub.idle();
+    await waitFor(() => {
+      expect(stub.services.what3words.gridSection).toHaveBeenCalledWith({
+        southwest: { lat: 51.52, lng: -3.196 },
+        northeast: { lat: 51.521, lng: -3.195 },
+      });
+      expect(stub.map.setGridLines).toHaveBeenCalledWith([
+        {
+          start: { lat: 51.520833, lng: -3.195543 },
+          end: { lat: 51.52086, lng: -3.195543 },
+        },
+      ]);
+    });
+
+    stub.setZoom(15);
+    stub.idle();
+    expect(stub.map.setGridLines).toHaveBeenLastCalledWith([]);
+  });
 });
