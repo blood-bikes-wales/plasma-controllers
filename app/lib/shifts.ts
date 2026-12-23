@@ -10,6 +10,11 @@ export type Bike = {
   lastShiftNote?: string | null;
   /** ISO time that last shift ended. */
   lastShiftNoteAt?: string | null;
+  /** Where the last rider left the bike when they logged off. */
+  keptAt?: BikeKeptAt | null;
+  /** Three Rings id of the rider keeping the bike at home; only they may use it. */
+  keptAtHomeByRiderId?: string | null;
+  keptAtHomeByRiderName?: string | null;
 };
 
 /**

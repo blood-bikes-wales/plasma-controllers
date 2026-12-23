@@ -11,6 +11,10 @@ export type FleetBike = {
   lastRecordedMileage: number;
   purchasedAt?: string | null;
   retiredAt?: string | null;
+  /** Where the last rider left the bike when they logged off. */
+  keptAt?: "home" | "lockup" | null;
+  keptAtHomeByRiderId?: string | null;
+  keptAtHomeByRiderName?: string | null;
 };
 
 export type CreateBikePayload = {
@@ -155,6 +159,21 @@ export async function retireBike(bikeId: string): Promise<FleetBike> {
   return apiFetch<FleetBike>(`/bikes/${bikeId}/retire`, {
     method: "POST",
   });
+}
+
+/** Lets any rider in the bike's area use a bike that was kept at home overnight. */
+export async function returnBikeToLockup(bikeId: string): Promise<FleetBike> {
+  return apiFetch<FleetBike>(`/bikes/${bikeId}/return-to-lockup`, {
+    method: "POST",
+  });
+}
+
+export function isKeptAtHome(bike: FleetBike): boolean {
+  return bike.status === "active" && bike.keptAt === "home";
+}
+
+export function keptAtHomeLabel(bike: FleetBike): string {
+  return `At home: ${bike.keptAtHomeByRiderName ?? "rider"}`;
 }
 
 export function bikeErrorMessage(error: unknown, fallback: string): string {

@@ -18,7 +18,10 @@ import {
   bikeErrorMessage,
   type FleetBike,
   fetchManagedBikes,
+  isKeptAtHome,
+  keptAtHomeLabel,
   retireBike,
+  returnBikeToLockup,
   statusLabel,
 } from "~/lib/bikes";
 import { canManageBikes } from "~/lib/capabilities";
@@ -64,6 +67,8 @@ function BikeCard({
   onEdit,
   onRetire,
   retiring,
+  onReturnToLockup,
+  returningToLockup,
 }: {
   bike: FleetBike;
   serviceAreas: ServiceAreaOption[];
@@ -73,8 +78,11 @@ function BikeCard({
   onEdit: () => void;
   onRetire: () => void;
   retiring: boolean;
+  onReturnToLockup: () => void;
+  returningToLockup: boolean;
 }) {
   const canEdit = bike.status === "active";
+  const atHome = isKeptAtHome(bike);
 
   return (
     <Card className="rounded-bb-card border-0 bg-bb-white py-4 shadow-none ring-1 ring-bb-gray-200 dark:bg-card dark:ring-bb-gray-700">
@@ -89,10 +97,25 @@ function BikeCard({
               {bike.lastRecordedMileage.toLocaleString()} miles
             </p>
           </div>
-          <Badge className={statusBadgeClass(bike.status)}>
-            {statusLabel(bike.status)}
-          </Badge>
+          <div className="flex flex-wrap gap-2">
+            {atHome ? (
+              <Badge className="bg-bb-warning-light text-bb-warning dark:bg-bb-warning/20">
+                {keptAtHomeLabel(bike)}
+              </Badge>
+            ) : null}
+            <Badge className={statusBadgeClass(bike.status)}>
+              {statusLabel(bike.status)}
+            </Badge>
+          </div>
         </div>
+
+        {atHome ? (
+          <p className="text-sm text-bb-gray-600 dark:text-bb-gray-300">
+            Kept at home overnight. Only{" "}
+            {bike.keptAtHomeByRiderName ?? "that rider"} can be logged on with
+            it until it is returned to lockup.
+          </p>
+        ) : null}
 
         {bike.purchasedAt ? (
           <p className="text-sm text-bb-gray-600 dark:text-bb-gray-300">
@@ -110,6 +133,17 @@ function BikeCard({
             >
               Edit
             </Button>
+            {atHome ? (
+              <Button
+                type="button"
+                variant="outline"
+                className="h-10 rounded-bb-button px-4"
+                disabled={returningToLockup}
+                onClick={onReturnToLockup}
+              >
+                {returningToLockup ? "Returning…" : "Return to lockup"}
+              </Button>
+            ) : null}
             {confirmingRetire ? (
               <>
                 <Button
@@ -163,6 +197,7 @@ export default function BikesPage() {
   const [error, setError] = useState<string | null>(null);
   const [confirmRetireId, setConfirmRetireId] = useState<string | null>(null);
   const [retiringId, setRetiringId] = useState<string | null>(null);
+  const [returningId, setReturningId] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -251,6 +286,21 @@ export default function BikesPage() {
       setError(bikeErrorMessage(caught, "Unable to retire bike."));
     } finally {
       setRetiringId(null);
+    }
+  }
+
+  async function handleReturnToLockup(bikeId: string) {
+    setReturningId(bikeId);
+    setError(null);
+
+    try {
+      handleSaved(await returnBikeToLockup(bikeId));
+    } catch (caught: unknown) {
+      setError(
+        bikeErrorMessage(caught, "Unable to return the bike to lockup."),
+      );
+    } finally {
+      setReturningId(null);
     }
   }
 
@@ -362,6 +412,10 @@ export default function BikesPage() {
               onCancelRetire={() => setConfirmRetireId(null)}
               onConfirmRetire={() => {
                 void handleConfirmRetire(bike.id);
+              }}
+              returningToLockup={returningId === bike.id}
+              onReturnToLockup={() => {
+                void handleReturnToLockup(bike.id);
               }}
             />
           ))}

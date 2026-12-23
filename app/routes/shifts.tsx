@@ -267,6 +267,7 @@ export default function ShiftsPage() {
         // old note, and no faults clears it (the API trims and drops blanks).
         const lastShiftNote = result.faults?.trim() || null;
         const lastShiftNoteAt = lastShiftNote ? new Date().toISOString() : null;
+        const keptAt = result.bikeKeptAt ?? "lockup";
         setBikes((current) =>
           current.map((bike) =>
             bike.id === shift.bikeId
@@ -275,6 +276,10 @@ export default function ShiftsPage() {
                   lastRecordedMileage: endMileage,
                   lastShiftNote,
                   lastShiftNoteAt,
+                  keptAt,
+                  keptAtHomeByRiderId: keptAt === "home" ? shift.riderId : null,
+                  keptAtHomeByRiderName:
+                    keptAt === "home" ? shift.riderName : null,
                 }
               : bike,
           ),

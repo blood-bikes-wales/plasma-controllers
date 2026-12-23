@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import {
   bikesInRiderAreas,
+  bikesKeptAtHomeByOthers,
   formatMileageMiles,
+  isKeptAtHomeByAnotherRider,
+  keptAtHomeByOthersMessage,
   noBikesMessage,
   parseMileageInput,
 } from "~/lib/bike-assignment";
@@ -51,6 +54,72 @@ describe("bikesInRiderAreas", () => {
         (bike) => bike.id,
       ),
     ).toEqual(["1", "2"]);
+  });
+});
+
+describe("bikes kept at home overnight", () => {
+  const sarah = { id: "r1", name: "Sarah Jones", areas: ["E"] };
+  const emma = { id: "r2", name: "Emma Williams", areas: ["E"] };
+  const bikes = [
+    {
+      id: "home",
+      registration: "A",
+      area: "E",
+      lastRecordedMileage: 1,
+      keptAt: "home" as const,
+      keptAtHomeByRiderId: "r1",
+      keptAtHomeByRiderName: "Sarah Jones",
+    },
+    {
+      id: "lockup",
+      registration: "B",
+      area: "E",
+      lastRecordedMileage: 2,
+      keptAt: "lockup" as const,
+    },
+    {
+      id: "elsewhere",
+      registration: "C",
+      area: "C",
+      lastRecordedMileage: 3,
+      keptAt: "home" as const,
+      keptAtHomeByRiderId: "r1",
+      keptAtHomeByRiderName: "Sarah Jones",
+    },
+  ];
+
+  it("only offers a bike kept at home to the rider who has it", () => {
+    expect(bikesInRiderAreas(bikes, sarah).map((bike) => bike.id)).toEqual([
+      "home",
+      "lockup",
+    ]);
+    expect(bikesInRiderAreas(bikes, emma).map((bike) => bike.id)).toEqual([
+      "lockup",
+    ]);
+  });
+
+  it("knows which bike is kept at home by another rider", () => {
+    expect(isKeptAtHomeByAnotherRider(bikes[0], emma)).toBe(true);
+    expect(isKeptAtHomeByAnotherRider(bikes[0], sarah)).toBe(false);
+    expect(isKeptAtHomeByAnotherRider(bikes[1], emma)).toBe(false);
+  });
+
+  it("counts hidden bikes only in the rider's areas", () => {
+    expect(bikesKeptAtHomeByOthers(bikes, emma).map((bike) => bike.id)).toEqual(
+      ["home"],
+    );
+    expect(bikesKeptAtHomeByOthers(bikes, sarah)).toEqual([]);
+    expect(bikesKeptAtHomeByOthers(bikes, undefined)).toEqual([]);
+  });
+
+  it("explains why bikes are missing", () => {
+    expect(keptAtHomeByOthersMessage(0)).toBeNull();
+    expect(keptAtHomeByOthersMessage(1)).toMatch(
+      /^1 bike in this area is kept at home by another rider/,
+    );
+    expect(keptAtHomeByOthersMessage(2)).toMatch(
+      /^2 bikes in this area are kept at home by other riders/,
+    );
   });
 });
 

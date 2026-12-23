@@ -160,6 +160,12 @@ describe("LogonShiftDrawer", () => {
       (await screen.findAllByText("Enter a reason for the mileage difference"))
         .length,
     ).toBeGreaterThan(0);
+    // The error summary takes focus on the next frame; typing before then loses keys.
+    await waitFor(() =>
+      expect(
+        screen.getByText("There is a problem").parentElement,
+      ).toHaveFocus(),
+    );
 
     await user.type(
       screen.getByLabelText("Reason for the mileage difference"),
@@ -266,6 +272,41 @@ describe("LogonShiftDrawer", () => {
       screen.getByText(/is not in this rider’s area, so it was cleared/i),
     ).toBeInTheDocument();
     expect(screen.queryByDisplayValue("CF12 ABC")).not.toBeInTheDocument();
+  });
+
+  it("clears a bike kept at home when switching to a different rider", async () => {
+    const user = userEvent.setup();
+    renderDrawer({
+      bikes: [
+        {
+          ...BIKES[0],
+          keptAt: "home",
+          keptAtHomeByRiderId: "r1",
+          keptAtHomeByRiderName: "Sarah Jones",
+        },
+        BIKES[1],
+        BIKES[2],
+      ],
+    });
+
+    await selectOption(user, "Rider", "Sarah Jones");
+    expect(screen.queryByTestId("kept-at-home-note")).not.toBeInTheDocument();
+    await user.click(
+      screen.getByRole("button", { name: "Show available bikes" }),
+    );
+    await user.click(await screen.findByRole("option", { name: "CF12 ABC" }));
+
+    await user.click(screen.getByRole("button", { name: "Change rider" }));
+    await selectOption(user, "Rider", "Emma Williams");
+
+    expect(
+      screen.getByText(
+        "CF12 ABC is kept at home by Sarah Jones, so it was cleared. Choose another bike.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("kept-at-home-note")).toHaveTextContent(
+      "1 bike in this area is kept at home by another rider",
+    );
   });
 
   it("lists only bikes in the rider's areas and never opens the full list on focus alone", async () => {
