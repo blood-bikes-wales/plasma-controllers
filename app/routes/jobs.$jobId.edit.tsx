@@ -29,7 +29,7 @@ import {
   selectableBloodBikeGroups,
 } from "~/lib/blood-bike-groups";
 import { canManageJobs } from "~/lib/capabilities";
-import { fetchJobContents } from "~/lib/job-contents";
+import { fetchJobContents, isMilkContents } from "~/lib/job-contents";
 import {
   buildUpdatePayload,
   draftFromJob,
@@ -439,13 +439,26 @@ export default function JobEditPage() {
                   name="job-type"
                   className="size-5 accent-bb-cta"
                   checked={draft.jobType === option.value}
-                  onChange={() =>
+                  onChange={() => {
+                    if (option.value === "milk") {
+                      const milkName =
+                        contentsOptions.find((name) => isMilkContents(name)) ??
+                        "Milk";
+                      patchDraft({
+                        jobType: "milk",
+                        contents: milkName,
+                        otherContents: "",
+                      });
+                      return;
+                    }
                     patchDraft({
-                      jobType: option.value,
-                      isBereavement:
-                        option.value === "milk" ? draft.isBereavement : false,
-                    })
-                  }
+                      jobType: "standard",
+                      isBereavement: false,
+                      ...(isMilkContents(draft.contents)
+                        ? { contents: "", otherContents: "" }
+                        : {}),
+                    });
+                  }}
                 />
                 {option.label}
               </label>
@@ -453,7 +466,7 @@ export default function JobEditPage() {
           </div>
         </div>
 
-        {draft.jobType === "milk" ? (
+        {draft.jobType === "milk" || isMilkContents(draft.contents) ? (
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="milk-amount" className={LABEL_CLASS}>
@@ -514,17 +527,19 @@ export default function JobEditPage() {
               </div>
               <FieldError message={fieldErrors.milkAmount} />
             </div>
-            <label className="flex min-h-11 items-end gap-3 pb-2 text-lg text-bb-gray-900 dark:text-bb-gray-100">
-              <input
-                type="checkbox"
-                className="size-5 accent-bb-cta"
-                checked={draft.isBereavement}
-                onChange={(event) =>
-                  patchDraft({ isBereavement: event.target.checked })
-                }
-              />
-              Bereavement
-            </label>
+            {draft.jobType === "milk" ? (
+              <label className="flex min-h-11 items-end gap-3 pb-2 text-lg text-bb-gray-900 dark:text-bb-gray-100">
+                <input
+                  type="checkbox"
+                  className="size-5 accent-bb-cta"
+                  checked={draft.isBereavement}
+                  onChange={(event) =>
+                    patchDraft({ isBereavement: event.target.checked })
+                  }
+                />
+                Bereavement
+              </label>
+            ) : null}
           </div>
         ) : null}
 
@@ -641,51 +656,58 @@ export default function JobEditPage() {
           </div>
         ) : null}
 
-        <div className="space-y-2">
-          <Label htmlFor="contents" className={LABEL_CLASS}>
-            Contents
-          </Label>
-          <select
-            id="contents"
-            className={cn(
-              INPUT_CLASS,
-              "w-full rounded-xl border border-bb-gray-300 bg-bb-white px-3 dark:border-bb-gray-600 dark:bg-card",
-            )}
-            value={draft.contents}
-            onChange={(event) => {
-              const contents = event.target.value;
-              patchDraft({
-                contents,
-                ...(isOtherContents(contents) ? {} : { otherContents: "" }),
-              });
-            }}
-          >
-            {[
-              draft.contents,
-              ...contentsOptions.filter((name) => name !== draft.contents),
-            ].map((name) => (
-              <option key={name} value={name}>
-                {name}
-              </option>
-            ))}
-          </select>
-          <FieldError message={fieldErrors.contents} />
-        </div>
-        {isOtherContents(draft.contents) ? (
-          <div className="space-y-2">
-            <Label htmlFor="other-contents" className={LABEL_CLASS}>
-              Describe the contents
-            </Label>
-            <Input
-              id="other-contents"
-              className={INPUT_CLASS}
-              value={draft.otherContents}
-              onChange={(event) =>
-                patchDraft({ otherContents: event.target.value })
-              }
-            />
-            <FieldError message={fieldErrors.otherContents} />
-          </div>
+        {draft.jobType !== "milk" ? (
+          <>
+            <div className="space-y-2">
+              <Label htmlFor="contents" className={LABEL_CLASS}>
+                Contents
+              </Label>
+              <select
+                id="contents"
+                className={cn(
+                  INPUT_CLASS,
+                  "w-full rounded-xl border border-bb-gray-300 bg-bb-white px-3 dark:border-bb-gray-600 dark:bg-card",
+                )}
+                value={draft.contents}
+                onChange={(event) => {
+                  const contents = event.target.value;
+                  patchDraft({
+                    contents,
+                    ...(isOtherContents(contents) ? {} : { otherContents: "" }),
+                  });
+                }}
+              >
+                {draft.contents === "" ? (
+                  <option value="">Choose the contents</option>
+                ) : null}
+                {[
+                  ...(draft.contents !== "" ? [draft.contents] : []),
+                  ...contentsOptions.filter((name) => name !== draft.contents),
+                ].map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+              <FieldError message={fieldErrors.contents} />
+            </div>
+            {isOtherContents(draft.contents) ? (
+              <div className="space-y-2">
+                <Label htmlFor="other-contents" className={LABEL_CLASS}>
+                  Describe the contents
+                </Label>
+                <Input
+                  id="other-contents"
+                  className={INPUT_CLASS}
+                  value={draft.otherContents}
+                  onChange={(event) =>
+                    patchDraft({ otherContents: event.target.value })
+                  }
+                />
+                <FieldError message={fieldErrors.otherContents} />
+              </div>
+            ) : null}
+          </>
         ) : null}
 
         <fieldset className="space-y-2">

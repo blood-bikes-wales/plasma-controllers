@@ -26,6 +26,7 @@ import {
 const WALES_CENTER: LatLng = { lat: 52.35, lng: -3.75 };
 const SUGGEST_DEBOUNCE_MS = 300;
 const SELECT_ZOOM = 16;
+const GRID_MIN_ZOOM = 18;
 
 const SHEET_CONTENT_CLASS =
   "flex w-full max-w-full flex-col gap-0 bg-bb-gray-50 p-0 data-[side=right]:w-full data-[side=right]:max-w-full sm:max-w-3xl data-[side=right]:sm:max-w-3xl dark:bg-background";
@@ -66,11 +67,13 @@ export function MapLocationPicker({
   const mapRef = useRef<PickerMap | null>(null);
   const tapRef = useRef<(point: LatLng) => void>(() => {});
   const requestIdRef = useRef(0);
+  const gridRequestIdRef = useRef(0);
   const suggestIdRef = useRef(0);
   const movedByUserRef = useRef(false);
   const selectPointRef = useRef<(point: LatLng) => Promise<void>>(
     async () => {},
   );
+  const refreshGridRef = useRef<() => Promise<void>>(async () => {});
 
   useEffect(() => {
     if (!open) {
@@ -158,7 +161,44 @@ export function MapLocationPicker({
     }
   }
 
+  async function refreshGrid() {
+    const current = mapRef.current;
+    if (!current) {
+      return;
+    }
+
+    if (current.getZoom() < GRID_MIN_ZOOM) {
+      gridRequestIdRef.current++;
+      current.setGridLines([]);
+      return;
+    }
+
+    const bounds = current.getBounds();
+    if (!bounds) {
+      return;
+    }
+
+    const requestId = ++gridRequestIdRef.current;
+    try {
+      const lines = await services.what3words.gridSection(bounds);
+      if (
+        requestId === gridRequestIdRef.current &&
+        mapRef.current === current
+      ) {
+        current.setGridLines(lines);
+      }
+    } catch {
+      if (
+        requestId === gridRequestIdRef.current &&
+        mapRef.current === current
+      ) {
+        current.setGridLines([]);
+      }
+    }
+  }
+
   selectPointRef.current = selectPoint;
+  refreshGridRef.current = refreshGrid;
   tapRef.current = (point) => {
     movedByUserRef.current = true;
     void selectPointRef.current(point);
@@ -183,6 +223,7 @@ export function MapLocationPicker({
         center: startCenter,
         zoom: startZoom,
         onTap: (point) => tapRef.current(point),
+        onIdle: () => void refreshGridRef.current(),
       })
       .then(async (createdMap) => {
         if (cancelled) {
@@ -391,12 +432,6 @@ export function MapLocationPicker({
                 className="h-72 w-full sm:h-96"
                 data-testid="map-canvas"
               />
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 flex items-center justify-center"
-              >
-                <span className="size-4 rounded-full border-2 border-bb-cta bg-bb-white/80" />
-              </div>
             </div>
           )}
           <Button

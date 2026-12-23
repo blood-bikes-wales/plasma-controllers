@@ -1,3 +1,4 @@
+import { isMilkContents } from "~/lib/job-contents";
 import type {
   DeliveryJob,
   JobDeliveryRecord,
@@ -212,11 +213,16 @@ export function draftIsDirty(job: DeliveryJob, draft: JobEditDraft): boolean {
     return true;
   }
 
-  if (draft.jobType === "milk") {
+  const needsMilkAmount =
+    draft.jobType === "milk" || isMilkContents(draft.contents);
+  if (needsMilkAmount) {
     const draftMl = milkAmountToMillilitres(draft.milkAmount, draft.milkUnit);
     if ((job.milkMillilitres ?? null) !== (draftMl ?? null)) {
       return true;
     }
+  }
+
+  if (draft.jobType === "milk") {
     if ((job.isBereavement === true) !== draft.isBereavement) {
       return true;
     }
@@ -366,7 +372,10 @@ export function buildUpdatePayload(
     errors.revision = "Reload this job before saving — it has no revision yet.";
   }
 
-  if (draft.jobType === "milk") {
+  const needsMilkAmount =
+    draft.jobType === "milk" || isMilkContents(draft.contents);
+
+  if (needsMilkAmount) {
     const millilitres = milkAmountToMillilitres(
       draft.milkAmount,
       draft.milkUnit,
@@ -381,6 +390,9 @@ export function buildUpdatePayload(
     } else if (millilitres > MAX_MILK_MILLILITRES) {
       errors.milkAmount = `Quantity must be ${MAX_MILK_MILLILITRES} ml (100 L) or fewer`;
     }
+  }
+
+  if (draft.jobType === "milk") {
     if (draft.mother.name.trim() === "" || draft.mother.phone.trim() === "") {
       errors.mother = "Enter the mother's name and telephone.";
     } else if (
@@ -455,14 +467,21 @@ export function buildUpdatePayload(
     jobDetails.jobType = draft.jobType;
   }
 
-  if (draft.jobType === "milk") {
+  if (needsMilkAmount) {
     const millilitres = milkAmountToMillilitres(
       draft.milkAmount,
       draft.milkUnit,
     );
-    if (millilitres !== null && (job.milkMillilitres ?? null) !== millilitres) {
+    if (
+      millilitres !== null &&
+      ((job.milkMillilitres ?? null) !== millilitres ||
+        draft.contents !== job.contents)
+    ) {
       jobDetails.milkMillilitres = millilitres;
     }
+  }
+
+  if (draft.jobType === "milk") {
     if ((job.isBereavement === true) !== draft.isBereavement) {
       jobDetails.isBereavement = draft.isBereavement;
     }

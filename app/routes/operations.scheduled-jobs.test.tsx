@@ -369,4 +369,27 @@ describe("OperationsScheduledJobsPage", () => {
     ]);
     expect(body.jobs[0].pickupTime).toBe("09:00");
   });
+
+  it("hides Milk on standard job rows and hides Contents on milk job rows", async () => {
+    const user = userEvent.setup();
+    setAuthToken("test-google-id-token");
+    vi.stubGlobal("fetch", stubFetch());
+
+    renderPage();
+    await screen.findByText("Weekday milk run");
+
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+    const contentsSelect = await screen.findByLabelText("Contents");
+    const standardOptions = Array.from(
+      contentsSelect.querySelectorAll("option"),
+    ).map((opt) => opt.textContent);
+    expect(standardOptions).not.toContain("Milk");
+
+    await user.selectOptions(screen.getByLabelText("Job type"), "milk");
+    expect(screen.queryByLabelText("Contents")).not.toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText("Job type"), "standard");
+    const restoredSelect = screen.getByLabelText("Contents");
+    expect(restoredSelect).toHaveValue("");
+  });
 });

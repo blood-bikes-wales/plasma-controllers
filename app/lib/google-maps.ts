@@ -1,5 +1,5 @@
 import { loadMapsScript } from "~/lib/places";
-import type { LatLng, MapSquare } from "~/lib/what3words";
+import type { LatLng, MapSquare, What3wordsGridLine } from "~/lib/what3words";
 
 export type MapPointLabel = {
   address: string | null;
@@ -10,11 +10,13 @@ export type PickerMap = {
   setView: (center: LatLng, zoom: number) => void;
   getCenter: () => LatLng;
   getZoom: () => number;
+  getBounds: () => MapSquare | null;
   setMapType: (type: "roadmap" | "hybrid") => void;
   showSquare: (
     square: MapSquare | null,
     style: "selected" | "suggested",
   ) => void;
+  setGridLines: (lines: What3wordsGridLine[]) => void;
   destroy: () => void;
 };
 
@@ -25,6 +27,7 @@ export type MapServices = {
       center: LatLng;
       zoom: number;
       onTap: (point: LatLng) => void;
+      onIdle?: () => void;
     },
   ) => Promise<PickerMap>;
   geocodeAddress: (query: string) => Promise<LatLng | null>;
@@ -36,11 +39,17 @@ type GoogleLatLng = {
   lng: () => number;
 };
 
+type GoogleLatLngBounds = {
+  getSouthWest: () => GoogleLatLng;
+  getNorthEast: () => GoogleLatLng;
+};
+
 type GoogleMap = {
   setCenter: (center: LatLng) => void;
   setZoom: (zoom: number) => void;
   getCenter: () => GoogleLatLng | undefined;
   getZoom: () => number | undefined;
+  getBounds: () => GoogleLatLngBounds | undefined;
   setMapTypeId: (type: string) => void;
   addListener: (
     event: string,
@@ -49,6 +58,10 @@ type GoogleMap = {
 };
 
 type GoogleRectangle = {
+  setMap: (map: GoogleMap | null) => void;
+};
+
+type GooglePolyline = {
   setMap: (map: GoogleMap | null) => void;
 };
 
@@ -77,6 +90,7 @@ type MapsLibrary = {
     options: Record<string, unknown>,
   ) => GoogleMap;
   Rectangle: new (options: Record<string, unknown>) => GoogleRectangle;
+  Polyline: new (options: Record<string, unknown>) => GooglePolyline;
 };
 
 type GeocodingLibrary = {
@@ -246,7 +260,19 @@ export const googleMapServices: MapServices = {
       }
     });
 
+    const idleListener = map.addListener("idle", () => {
+      options.onIdle?.();
+    });
+
     let rectangle: GoogleRectangle | null = null;
+    let gridPolylines: GooglePolyline[] = [];
+
+    function clearGrid(): void {
+      for (const polyline of gridPolylines) {
+        polyline.setMap(null);
+      }
+      gridPolylines = [];
+    }
 
     return {
       setView(center, zoom) {
@@ -258,6 +284,20 @@ export const googleMapServices: MapServices = {
       },
       getZoom() {
         return map.getZoom() ?? options.zoom;
+      },
+      getBounds() {
+        const bounds = map.getBounds();
+        if (!bounds) {
+          return null;
+        }
+
+        const southwest = readLatLng(bounds.getSouthWest());
+        const northeast = readLatLng(bounds.getNorthEast());
+        if (!southwest || !northeast) {
+          return null;
+        }
+
+        return { southwest, northeast };
       },
       setMapType(type) {
         map.setMapTypeId(type);
@@ -284,8 +324,28 @@ export const googleMapServices: MapServices = {
           clickable: false,
         });
       },
+      setGridLines(lines) {
+        clearGrid();
+        if (typeof maps.Polyline !== "function") {
+          return;
+        }
+
+        gridPolylines = lines.map(
+          (line) =>
+            new maps.Polyline({
+              map,
+              path: [line.start, line.end],
+              strokeColor: "#777777",
+              strokeOpacity: 0.5,
+              strokeWeight: 1,
+              clickable: false,
+            }),
+        );
+      },
       destroy() {
         listener.remove();
+        idleListener.remove();
+        clearGrid();
         rectangle?.setMap(null);
         rectangle = null;
       },

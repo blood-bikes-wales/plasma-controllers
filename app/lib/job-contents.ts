@@ -68,6 +68,28 @@ export function selectableJobContents(
   return entries.filter((entry) => entry.active !== false);
 }
 
+/** True when a contents label is the reserved "Milk" option (case-insensitive). */
+export function isMilkContents(name: string | null | undefined): boolean {
+  return (name ?? "").trim().toLowerCase() === "milk";
+}
+
+/** Selectable contents for a standard job ("Milk" is reserved for milk jobs). */
+export function standardJobContents(
+  entries: readonly JobContentOption[],
+): JobContentOption[] {
+  return entries.filter((entry) => !isMilkContents(entry.name));
+}
+
+/** Returns the active "Milk" catalogue entry's exact name, or `"Milk"` if absent. */
+export function milkContentsName(
+  entries: readonly JobContentOption[] | null | undefined,
+): string {
+  const match = entries?.find(
+    (entry) => entry.active !== false && isMilkContents(entry.name),
+  );
+  return match?.name ?? "Milk";
+}
+
 /** Keeps the list in the order the API returns it: sort order, then name. */
 export function sortJobContents<T extends JobContentOption>(entries: T[]): T[] {
   return [...entries].sort(

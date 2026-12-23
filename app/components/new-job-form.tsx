@@ -21,7 +21,9 @@ import {
 } from "~/lib/blood-bike-groups";
 import {
   fetchJobContents,
+  isMilkContents,
   type JobContentOption,
+  milkContentsName,
   NO_JOB_CONTENTS_MESSAGE,
   selectableJobContents,
 } from "~/lib/job-contents";
@@ -202,17 +204,22 @@ function validateTypeFields(
   form: z.infer<typeof newJobBaseSchema>,
   ctx: z.RefinementCtx,
 ) {
-  if (form.jobType !== "milk") {
-    return;
+  const needsMilkAmount =
+    form.jobType === "milk" || isMilkContents(form.contents);
+
+  if (needsMilkAmount) {
+    const parsed = parseMilkQuantity(form.milkAmount, form.milkUnit);
+    if ("error" in parsed) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["milkAmount"],
+        message: parsed.error,
+      });
+    }
   }
 
-  const parsed = parseMilkQuantity(form.milkAmount, form.milkUnit);
-  if ("error" in parsed) {
-    ctx.addIssue({
-      code: "custom",
-      path: ["milkAmount"],
-      message: parsed.error,
-    });
+  if (form.jobType !== "milk") {
+    return;
   }
 
   if (form.motherName.trim() === "") {
@@ -511,6 +518,7 @@ function MilkSection({
   onUnitChange,
   isBereavement,
   onBereavementChange,
+  showBereavement = true,
   error,
   bereavementError,
 }: {
@@ -520,6 +528,7 @@ function MilkSection({
   onUnitChange: (unit: MilkUnit) => void;
   isBereavement: boolean;
   onBereavementChange: (value: boolean) => void;
+  showBereavement?: boolean;
   error?: string;
   bereavementError?: string;
 }) {
@@ -573,28 +582,30 @@ function MilkSection({
         </div>
         <FieldError message={error} />
       </div>
-      <div className="space-y-2">
-        <div className="flex items-center justify-between gap-4">
-          <div className="space-y-0.5">
-            <Label
-              htmlFor="milk-bereavement"
-              className="text-bb-gray-700 dark:text-bb-gray-300"
-            >
-              Bereavement
-            </Label>
-            <p className="text-sm text-bb-gray-500 dark:text-bb-gray-400">
-              Gives the rider a discreet sensitivity notice.
-            </p>
+      {showBereavement ? (
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-4">
+            <div className="space-y-0.5">
+              <Label
+                htmlFor="milk-bereavement"
+                className="text-bb-gray-700 dark:text-bb-gray-300"
+              >
+                Bereavement
+              </Label>
+              <p className="text-sm text-bb-gray-500 dark:text-bb-gray-400">
+                Gives the rider a discreet sensitivity notice.
+              </p>
+            </div>
+            <Switch
+              id="milk-bereavement"
+              checked={isBereavement}
+              onCheckedChange={onBereavementChange}
+              aria-invalid={!!bereavementError}
+            />
           </div>
-          <Switch
-            id="milk-bereavement"
-            checked={isBereavement}
-            onCheckedChange={onBereavementChange}
-            aria-invalid={!!bereavementError}
-          />
+          <FieldError message={bereavementError} />
         </div>
-        <FieldError message={bereavementError} />
-      </div>
+      ) : null}
     </div>
   );
 }
@@ -724,7 +735,7 @@ function payloadFromForm(
   );
 
   const milk =
-    form.jobType === "milk"
+    form.jobType === "milk" || isMilkContents(form.contents)
       ? parseMilkQuantity(form.milkAmount, form.milkUnit)
       : null;
   const secondaryPhone = canonicalUkPhone(form.motherSecondaryPhone);
@@ -865,19 +876,6 @@ function orderedErrorEntries(
   return ordered;
 }
 
-function milkCatalogueDefault(
-  contents: JobContentOption[] | null,
-): string | null {
-  if (!contents) {
-    return null;
-  }
-  const milk = contents.find((entry) => entry.name === "Milk");
-  if (!milk) {
-    return null;
-  }
-  return milk.name;
-}
-
 function locationSummary(place: PlaceLocation | null): string {
   if (!place) {
     return "Not entered";
@@ -977,7 +975,9 @@ function JobSummary({
   const areaLabels = form.serviceAreas.map((code) =>
     serviceAreaLabel(code, serviceAreas),
   );
-  const showMilkQty = form.jobType === "milk" && form.milkAmount.trim() !== "";
+  const showMilkQty =
+    (form.jobType === "milk" || isMilkContents(form.contents)) &&
+    form.milkAmount.trim() !== "";
   const milkSummary = showMilkQty
     ? formatMilkQuantity(
         milkAmountToMillilitres(form.milkAmount, form.milkUnit),
@@ -1308,23 +1308,28 @@ export function NewJobForm({
 
   function handleJobTypeChange(jobType: NewJobFormState["jobType"]) {
     setForm((current) => {
-      const next = { ...current, jobType };
-      if (jobType !== "milk") {
-        return next;
+      if (jobType === "milk") {
+        return {
+          ...current,
+          jobType,
+          contents: milkContentsName(jobContents),
+          otherContents: "",
+        };
       }
-      if (current.contents.trim() !== "") {
-        return next;
-      }
-      const milkDefault = milkCatalogueDefault(jobContents);
-      if (!milkDefault) {
-        return next;
-      }
-      return { ...next, contents: milkDefault };
+      return {
+        ...current,
+        jobType,
+        ...(isMilkContents(current.contents)
+          ? { contents: "", otherContents: "" }
+          : {}),
+      };
     });
     setErrors((current) => {
       const next = { ...current };
       delete next.jobType;
       if (jobType === "milk") {
+        delete next.contents;
+        delete next.otherContents;
         return Object.keys(next).length === Object.keys(current).length
           ? current
           : next;
@@ -1684,68 +1689,74 @@ export function NewJobForm({
                 onChange={handleJobTypeChange}
                 error={errors.jobType}
               />
-              <SearchableSelectField
-                id="contents"
-                label="Contents"
-                value={form.contents || null}
-                onChange={(value) => {
-                  const next = value ?? "";
-                  updateField("contents", next);
-                  if (!isOtherContents(next)) {
-                    updateField("otherContents", "");
-                  }
-                }}
-                options={(jobContents ?? []).map((entry) => ({
-                  value: entry.name,
-                  label: entry.name,
-                }))}
-                placeholder={
-                  jobContents === null && !contentsError
-                    ? "Loading…"
-                    : "Choose the contents"
-                }
-                error={errors.contents}
-                emptyMessage={
-                  jobContents !== null && !contentsError
-                    ? NO_JOB_CONTENTS_MESSAGE
-                    : undefined
-                }
-              />
-              {isOtherContents(form.contents) ? (
-                <div className="space-y-2">
-                  <Label htmlFor="other-contents">Describe the contents</Label>
-                  <Input
-                    id="other-contents"
-                    value={form.otherContents}
-                    onChange={(event) =>
-                      updateField("otherContents", event.target.value)
+              {!isMilk ? (
+                <>
+                  <SearchableSelectField
+                    id="contents"
+                    label="Contents"
+                    value={form.contents || null}
+                    onChange={(value) => {
+                      const next = value ?? "";
+                      updateField("contents", next);
+                      if (!isOtherContents(next)) {
+                        updateField("otherContents", "");
+                      }
+                    }}
+                    options={(jobContents ?? []).map((entry) => ({
+                      value: entry.name,
+                      label: entry.name,
+                    }))}
+                    placeholder={
+                      jobContents === null && !contentsError
+                        ? "Loading…"
+                        : "Choose the contents"
                     }
-                    aria-invalid={!!errors.otherContents}
-                    className="h-11 text-base dark:bg-input/30"
-                    placeholder="What is being moved?"
+                    error={errors.contents}
+                    emptyMessage={
+                      jobContents !== null && !contentsError
+                        ? NO_JOB_CONTENTS_MESSAGE
+                        : undefined
+                    }
                   />
-                  <FieldError message={errors.otherContents} />
-                </div>
+                  {isOtherContents(form.contents) ? (
+                    <div className="space-y-2">
+                      <Label htmlFor="other-contents">
+                        Describe the contents
+                      </Label>
+                      <Input
+                        id="other-contents"
+                        value={form.otherContents}
+                        onChange={(event) =>
+                          updateField("otherContents", event.target.value)
+                        }
+                        aria-invalid={!!errors.otherContents}
+                        className="h-11 text-base dark:bg-input/30"
+                        placeholder="What is being moved?"
+                      />
+                      <FieldError message={errors.otherContents} />
+                    </div>
+                  ) : null}
+                  {contentsError ? (
+                    <div className="flex flex-wrap items-center gap-3">
+                      <p
+                        role="alert"
+                        className="text-base font-medium text-bb-error"
+                      >
+                        {contentsError}
+                      </p>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="h-11 min-h-11 rounded-bb-button px-4"
+                        onClick={() => setContentsReload((count) => count + 1)}
+                      >
+                        Try again
+                      </Button>
+                    </div>
+                  ) : null}
+                </>
               ) : null}
-              {contentsError ? (
-                <div className="flex flex-wrap items-center gap-3">
-                  <p
-                    role="alert"
-                    className="text-base font-medium text-bb-error"
-                  >
-                    {contentsError}
-                  </p>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="h-11 min-h-11 rounded-bb-button px-4"
-                    onClick={() => setContentsReload((count) => count + 1)}
-                  >
-                    Try again
-                  </Button>
-                </div>
-              ) : null}
-              {isMilk ? (
+              {isMilk || isMilkContents(form.contents) ? (
                 <MilkSection
                   amount={form.milkAmount}
                   unit={form.milkUnit}
@@ -1755,6 +1766,7 @@ export function NewJobForm({
                   onBereavementChange={(value) =>
                     updateField("isBereavement", value)
                   }
+                  showBereavement={isMilk}
                   error={errors.milkAmount}
                   bereavementError={errors.isBereavement}
                 />

@@ -28,6 +28,11 @@ export type What3wordsSuggestion = {
   distanceToFocusKm: number | null;
 };
 
+export type What3wordsGridLine = {
+  start: LatLng;
+  end: LatLng;
+};
+
 export type What3wordsClient = {
   status: () => Promise<{ enabled: boolean }>;
   convertToThreeWordAddress: (point: LatLng) => Promise<What3wordsSquare>;
@@ -36,6 +41,7 @@ export type What3wordsClient = {
     focus: LatLng | null,
   ) => Promise<What3wordsSuggestion[]>;
   convertToCoordinates: (words: string) => Promise<What3wordsSquare>;
+  gridSection: (bounds: MapSquare) => Promise<What3wordsGridLine[]>;
 };
 
 const THREE_WORDS = /^[\p{L}\p{M}]+\.[\p{L}\p{M}]+\.[\p{L}\p{M}]+$/u;
@@ -160,6 +166,17 @@ export const what3wordsApiClient: What3wordsClient = {
         words: normaliseWords(words),
       })}`,
     ),
+  gridSection: async (bounds) => {
+    const body = await apiFetch<{ lines: What3wordsGridLine[] }>(
+      `/what3words/grid-section?${query({
+        south: String(bounds.southwest.lat),
+        west: String(bounds.southwest.lng),
+        north: String(bounds.northeast.lat),
+        east: String(bounds.northeast.lng),
+      })}`,
+    );
+    return body.lines;
+  },
 };
 
 export function clearWhat3wordsStatusCache(): void {

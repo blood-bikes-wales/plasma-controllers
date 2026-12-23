@@ -560,7 +560,7 @@ describe("PlaceLocationField", () => {
       );
 
       expect(
-        await screen.findByText("No matches? Choose the spot on the map."),
+        await screen.findByText("Unable to find an address?"),
       ).toBeInTheDocument();
     });
 
@@ -572,7 +572,7 @@ describe("PlaceLocationField", () => {
       ).toBeInTheDocument();
       expect(
         screen.getByRole("button", {
-          name: "Adjust on map: Collection location",
+          name: "what3words: Collection location",
         }),
       ).toBeInTheDocument();
     });
