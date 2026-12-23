@@ -16,6 +16,11 @@ export type BikeOption = {
   lastShiftNote?: string | null;
   /** ISO time that last shift ended. */
   lastShiftNoteAt?: string | null;
+  /** Where the last rider left the bike when they logged off. */
+  keptAt?: "home" | "lockup" | null;
+  /** Three Rings id of the rider keeping the bike at home; only they may use it. */
+  keptAtHomeByRiderId?: string | null;
+  keptAtHomeByRiderName?: string | null;
 };
 
 /** A bike picked for a rider with the mileage it starts from. */
@@ -66,7 +71,25 @@ const mileageFieldSchema = z
     }
   });
 
-/** Bikes the rider may use: those in any area they cover. No rider, or no areas, means no bikes. */
+export function isKeptAtHomeByAnotherRider(
+  bike: BikeOption,
+  rider: RiderOption | undefined,
+): boolean {
+  return (
+    bike.keptAt === "home" &&
+    !!bike.keptAtHomeByRiderId &&
+    bike.keptAtHomeByRiderId !== rider?.id
+  );
+}
+
+function inRiderAreas(bike: BikeOption, rider: RiderOption): boolean {
+  return bike.area !== undefined && rider.areas.includes(bike.area);
+}
+
+/**
+ * Bikes the rider may use: those in any area they cover, except bikes another
+ * rider kept at home overnight. No rider, or no areas, means no bikes.
+ */
 export function bikesInRiderAreas(
   bikes: BikeOption[],
   rider: RiderOption | undefined,
@@ -76,8 +99,36 @@ export function bikesInRiderAreas(
   }
 
   return bikes.filter(
-    (bike) => bike.area !== undefined && rider.areas.includes(bike.area),
+    (bike) =>
+      inRiderAreas(bike, rider) && !isKeptAtHomeByAnotherRider(bike, rider),
   );
+}
+
+/** Bikes in the rider's areas hidden because another rider kept them at home. */
+export function bikesKeptAtHomeByOthers(
+  bikes: BikeOption[],
+  rider: RiderOption | undefined,
+): BikeOption[] {
+  if (!rider) {
+    return [];
+  }
+
+  return bikes.filter(
+    (bike) =>
+      inRiderAreas(bike, rider) && isKeptAtHomeByAnotherRider(bike, rider),
+  );
+}
+
+export function keptAtHomeByOthersMessage(count: number): string | null {
+  if (count === 0) {
+    return null;
+  }
+
+  if (count === 1) {
+    return "1 bike in this area is kept at home by another rider, so it is not listed. A controller can return it to lockup from the Bikes page.";
+  }
+
+  return `${count} bikes in this area are kept at home by other riders, so they are not listed. A controller can return them to lockup from the Bikes page.`;
 }
 
 export function noBikesMessage(rider: RiderOption | undefined): string {
@@ -137,6 +188,7 @@ export function useBikeAssignment({
   );
 
   const riderBikes = bikesInRiderAreas(bikes, rider);
+  const keptAtHomeByOthersCount = bikesKeptAtHomeByOthers(bikes, rider).length;
   const selectedBike = riderBikes.find((bike) => bike.id === bikeId);
   const startMileageValue = parseMileageInput(startMileage);
   const hasVariance =
@@ -204,17 +256,20 @@ export function useBikeAssignment({
       return;
     }
 
-    const previousRegistration =
-      bikes.find((bike) => bike.id === bikeId)?.registration ?? "the bike";
+    const previous = bikes.find((bike) => bike.id === bikeId);
+    const previousRegistration = previous?.registration ?? "the bike";
     selectBike(null);
     setClearedBikeNotice(
-      `${previousRegistration} is not in this rider’s area, so it was cleared. Choose another bike.`,
+      previous && isKeptAtHomeByAnotherRider(previous, nextRider)
+        ? `${previousRegistration} is kept at home by ${previous.keptAtHomeByRiderName ?? "another rider"}, so it was cleared. Choose another bike.`
+        : `${previousRegistration} is not in this rider’s area, so it was cleared. Choose another bike.`,
     );
   }
 
   return {
     bikeId,
     riderBikes,
+    keptAtHomeByOthersCount,
     selectedBike,
     startMileage,
     varianceReason,

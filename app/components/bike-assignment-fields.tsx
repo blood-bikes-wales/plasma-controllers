@@ -8,6 +8,7 @@ import { Textarea } from "~/components/ui/textarea";
 import {
   type BikeAssignmentState,
   formatMileageMiles,
+  keptAtHomeByOthersMessage,
   noBikesMessage,
   type RiderOption,
 } from "~/lib/bike-assignment";
@@ -41,6 +42,9 @@ export function BikeAssignmentFields({
   const bikeHint = rider
     ? "Search by registration, or show the bikes in this rider’s area."
     : "Choose a rider first to see bikes in their area.";
+  const keptAtHomeNote = keptAtHomeByOthersMessage(
+    state.keptAtHomeByOthersCount,
+  );
 
   return (
     <div className="space-y-5">
@@ -76,6 +80,15 @@ export function BikeAssignmentFields({
         matchMode="compact"
         showSearchIcon
       />
+
+      {keptAtHomeNote ? (
+        <p
+          data-testid="kept-at-home-note"
+          className="text-base text-bb-gray-600 dark:text-bb-gray-300"
+        >
+          {keptAtHomeNote}
+        </p>
+      ) : null}
 
       {state.selectedBike?.lastShiftNote ? (
         <div

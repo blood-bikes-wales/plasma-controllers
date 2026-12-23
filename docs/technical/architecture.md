@@ -121,7 +121,8 @@ All calls go through `apiFetch` with `Authorization: Bearer <google_id_token>` u
 | `GET /shifts/active` | `shifts.ts` | On-duty riders |
 | `POST /shifts/logon` | `shifts.ts` | Start shift; `bikeId` and `startMileage` are required |
 | `POST /shifts/:id/logoff` | `shifts.ts` | End shift |
-| `GET /bikes`, `GET /volunteers` | `shifts.ts` | Logon form options. Each volunteer carries `areas` (service-area codes); the logon drawer lists only bikes whose `area` is one of the chosen rider's `areas` |
+| `GET /bikes`, `GET /volunteers` | `shifts.ts` | Logon form options. Each volunteer carries `areas` (service-area codes); the logon drawer lists only bikes whose `area` is one of the chosen rider's `areas`, and hides a bike another rider kept at home overnight (`keptAt` `home` with a different `keptAtHomeByRiderId`), with a note saying how many are hidden |
+| `POST /bikes/:id/return-to-lockup` | `bikes.ts` | Bikes page "Return to lockup" on a bike shown "At home: {rider}", so any rider in its area can use it again |
 | `GET /directory/volunteers` | `directory.ts` | Search volunteers |
 | `GET /directory/bikes`, `GET /directory/bikes/:id` | `directory.ts` | Search bikes, mileage history |
 

@@ -33,12 +33,12 @@ function jsonResponse(body: unknown, status = 200) {
   });
 }
 
-function filterManagedBikes(url: string): FleetBike[] {
+function filterManagedBikes(url: string, bikes: FleetBike[]): FleetBike[] {
   const params = new URL(url, "http://localhost").searchParams;
   const status = params.get("status");
   const area = params.get("area");
 
-  return mockFleetBikes.filter((bike) => {
+  return bikes.filter((bike) => {
     if (status === "active" && bike.status !== "active") {
       return false;
     }
@@ -57,8 +57,9 @@ function filterManagedBikes(url: string): FleetBike[] {
 
 export function stubBikesFetch(
   user: AuthUser = { ...mockAuthUser, roles: [Role.Trustee] },
+  bikes: FleetBike[] = mockFleetBikes,
 ) {
-  const store = [...mockFleetBikes];
+  const store = [...bikes];
 
   return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
@@ -73,7 +74,34 @@ export function stubBikesFetch(
     }
 
     if (url.includes("/bikes") && method === "GET") {
-      return jsonResponse({ data: filterManagedBikes(url) });
+      return jsonResponse({ data: filterManagedBikes(url, bikes) });
+    }
+
+    if (
+      url.includes("/bikes") &&
+      method === "POST" &&
+      url.endsWith("/return-to-lockup")
+    ) {
+      const bikeId = url.split("/bikes/")[1]?.split("/")[0] ?? "";
+      const index = store.findIndex((bike) => bike.id === bikeId);
+      if (index === -1 || store[index].keptAt !== "home") {
+        return jsonResponse(
+          {
+            message: "This bike is not kept at home.",
+            errors: { bike: ["This bike is not kept at home."] },
+          },
+          422,
+        );
+      }
+
+      store[index] = {
+        ...store[index],
+        keptAt: "lockup",
+        keptAtHomeByRiderId: null,
+        keptAtHomeByRiderName: null,
+      };
+
+      return jsonResponse(store[index]);
     }
 
     if (
