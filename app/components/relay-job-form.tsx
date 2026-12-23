@@ -21,6 +21,7 @@ const placeLocationSchema: z.ZodType<PlaceLocation> = z.object({
   postcode: z.string().nullish(),
   latitude: z.number(),
   longitude: z.number(),
+  what3words: z.string().nullish(),
 });
 
 const arrivalTimeSchema = z

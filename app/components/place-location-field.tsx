@@ -1,10 +1,12 @@
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 
 import { FieldError } from "~/components/field-error";
+import { MapLocationPicker } from "~/components/map-location-picker";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import type { PlaceLocation } from "~/lib/jobs";
+import { useMapPicker } from "~/lib/map-picker";
 import { googlePlacesLookup, type PlacesLookup } from "~/lib/places";
 import {
   addressWithPostcode,
@@ -83,10 +85,17 @@ function SavedLocationList({
               className={OPTION_BUTTON_CLASS}
               onClick={() => onSelect(location)}
             >
-              <OptionLabel
-                text={location.address}
-                postcode={postcodeToShow(location.address, location.postcode)}
-              />
+              <span className="flex flex-col">
+                <OptionLabel
+                  text={location.address}
+                  postcode={postcodeToShow(location.address, location.postcode)}
+                />
+                {location.what3words ? (
+                  <span className="text-xs font-normal text-bb-gray-500 dark:text-bb-gray-400">
+                    {`///${location.what3words}`}
+                  </span>
+                ) : null}
+              </span>
             </button>
           </li>
         ))}
@@ -113,28 +122,44 @@ export function PlaceLocationField({
   const [postcodes, setPostcodes] = useState<Record<string, string>>({});
   const [searchError, setSearchError] = useState<string | undefined>();
   const [resolving, setResolving] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [noMatches, setNoMatches] = useState(false);
+  const mapPicker = useMapPicker();
 
   useEffect(() => {
     if (value) {
       setSuggestions([]);
+      setNoMatches(false);
       return;
     }
 
     const trimmed = query.trim();
     if (trimmed.length < 2) {
       setSuggestions([]);
+      setNoMatches(false);
       return;
     }
 
+    let cancelled = false;
     const handle = window.setTimeout(() => {
       void lookup
         .suggest(trimmed)
         .then((next) => {
+          if (cancelled) {
+            return;
+          }
+
           setSuggestions(next);
+          setNoMatches(next.length === 0);
           setSearchError(undefined);
         })
         .catch((caught: unknown) => {
+          if (cancelled) {
+            return;
+          }
+
           setSuggestions([]);
+          setNoMatches(true);
           if (caught instanceof Error && caught.message.length > 0) {
             setSearchError(caught.message);
             return;
@@ -143,7 +168,10 @@ export function PlaceLocationField({
         });
     }, SUGGEST_DEBOUNCE_MS);
 
-    return () => window.clearTimeout(handle);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(handle);
+    };
   }, [lookup, query, value]);
 
   // Fill in the postcode for the visible suggestions whose text has none. The
@@ -261,6 +289,37 @@ export function PlaceLocationField({
             Change
           </Button>
         </div>
+        {value.what3words ? (
+          <p className="text-sm text-bb-gray-600 dark:text-bb-gray-300">
+            {`///${value.what3words}`}
+          </p>
+        ) : null}
+        {mapPicker ? (
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-11"
+            aria-label={`Adjust on map: ${label}`}
+            onClick={() => setPickerOpen(true)}
+          >
+            Adjust on map
+          </Button>
+        ) : null}
+        {mapPicker && pickerOpen ? (
+          <MapLocationPicker
+            open={pickerOpen}
+            onOpenChange={setPickerOpen}
+            label={label}
+            initialLocation={value}
+            initialQuery=""
+            services={mapPicker}
+            onConfirm={(next) => {
+              onChange(next);
+              setQuery("");
+              setSuggestions([]);
+            }}
+          />
+        ) : null}
         <FieldError message={error} />
       </div>
     );
@@ -286,6 +345,7 @@ export function PlaceLocationField({
         onChange={(event) => {
           setQuery(event.target.value);
           setSearchError(undefined);
+          setNoMatches(false);
         }}
         onFocus={() => setFocused(true)}
         onBlur={() => {
@@ -341,6 +401,40 @@ export function PlaceLocationField({
             onSelect={onChange}
           />
         </div>
+      ) : null}
+      {mapPicker ? (
+        <div className="space-y-1">
+          {noMatches ? (
+            <p className="text-sm text-bb-gray-600 dark:text-bb-gray-300">
+              No matches? Choose the spot on the map.
+            </p>
+          ) : null}
+          <Button
+            type="button"
+            variant={noMatches ? "default" : "outline"}
+            className="min-h-11"
+            aria-label={`Choose on map: ${label}`}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => setPickerOpen(true)}
+          >
+            Choose on map
+          </Button>
+        </div>
+      ) : null}
+      {mapPicker && pickerOpen ? (
+        <MapLocationPicker
+          open={pickerOpen}
+          onOpenChange={setPickerOpen}
+          label={label}
+          initialLocation={null}
+          initialQuery={query}
+          services={mapPicker}
+          onConfirm={(next) => {
+            onChange(next);
+            setQuery("");
+            setSuggestions([]);
+          }}
+        />
       ) : null}
       <FieldError message={fieldError} />
     </div>

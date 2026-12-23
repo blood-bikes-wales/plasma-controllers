@@ -5,6 +5,7 @@ import { Link } from "react-router";
 import { EstimatedTime } from "~/components/estimated-time";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
+import { What3wordsAddress } from "~/components/what3words-address";
 import { jobStatusBadgeClass } from "~/lib/job-status-style";
 import {
   type DeliveryJob,
@@ -22,7 +23,13 @@ function LegSummary({ leg }: { leg: DeliveryJob }) {
       <p>
         {addressWithPostcode(leg.collection.address, leg.collection.postcode)}
       </p>
+      {leg.collection.what3words ? (
+        <What3wordsAddress words={leg.collection.what3words} />
+      ) : null}
       <p>{addressWithPostcode(leg.delivery.address, leg.delivery.postcode)}</p>
+      {leg.delivery.what3words ? (
+        <What3wordsAddress words={leg.delivery.what3words} />
+      ) : null}
       <EstimatedTime label="Arrives" estimatedAt={leg.plannedArrivalAt} />
       {waiting ? (
         <p className="font-medium text-bb-gray-700 dark:text-bb-gray-200">

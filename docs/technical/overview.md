@@ -13,10 +13,10 @@ Plasma Controller is a single-page app for **Blood Bikes Wales** volunteer contr
 | UI | Tailwind CSS 4, shadcn (base-nova), Base UI, Lucide |
 | Auth | Google Identity Services (ID token); session in `sessionStorage` |
 | API | `apiFetch` → plasma-api (`VITE_API_BASE_URL`) |
-| Maps | Google Maps Places API (`VITE_GOOGLE_MAPS_API_KEY`) |
+| Maps | Google Maps JavaScript API, Places API and Geocoding API (`VITE_GOOGLE_MAPS_API_KEY`) |
 | Lint / format | Biome |
 | Tests | Vitest, React Testing Library, user-event, jsdom |
-| Key integrations | Google Sign-In, Google Maps Places, plasma-api |
+| Key integrations | Google Sign-In, Google Maps Places, map picker via plasma-api what3words proxy |
 
 ## Entrypoints
 
@@ -48,7 +48,7 @@ Plasma Controller is a single-page app for **Blood Bikes Wales** volunteer contr
 |----------|---------|
 | `VITE_API_BASE_URL` | plasma-api base URL (no trailing slash) |
 | `VITE_GOOGLE_CLIENT_ID` | Google OAuth client ID for Workspace sign-in |
-| `VITE_GOOGLE_MAPS_API_KEY` | Google Maps key for Places autocomplete |
+| `VITE_GOOGLE_MAPS_API_KEY` | Google Maps key for Places autocomplete and the map picker. Enable Maps JavaScript API, Places API and Geocoding API on the key |
 
 ### Build
 

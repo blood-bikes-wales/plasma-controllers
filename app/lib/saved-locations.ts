@@ -25,7 +25,10 @@ function isPlaceLocation(value: unknown): value is PlaceLocation {
       candidate.postcode === null ||
       typeof candidate.postcode === "string") &&
     typeof candidate.latitude === "number" &&
-    typeof candidate.longitude === "number"
+    typeof candidate.longitude === "number" &&
+    (candidate.what3words === undefined ||
+      candidate.what3words === null ||
+      typeof candidate.what3words === "string")
   );
 }
 
@@ -99,6 +102,7 @@ function placeFields(
     ...(postcode ? { postcode } : {}),
     latitude: location.latitude,
     longitude: location.longitude,
+    ...(location.what3words ? { what3words: location.what3words } : {}),
   };
 }
 
@@ -152,6 +156,7 @@ function toPlaceLocation(saved: SavedLocation): PlaceLocation {
     ...(saved.postcode ? { postcode: saved.postcode } : {}),
     latitude: saved.latitude,
     longitude: saved.longitude,
+    ...(saved.what3words ? { what3words: saved.what3words } : {}),
   };
 }
 

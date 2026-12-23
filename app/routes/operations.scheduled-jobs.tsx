@@ -156,6 +156,9 @@ function jobToDraft(job: ScheduleJob): JobDraft {
       postcode: job.collection.postcode ?? null,
       latitude: job.collection.latitude,
       longitude: job.collection.longitude,
+      ...(job.collection.what3words
+        ? { what3words: job.collection.what3words }
+        : {}),
     },
     collectionNotes: job.collection.notes ?? "",
     collectionBloodBikeGroupId: job.collection.bloodBikeGroupId ?? "",
@@ -165,6 +168,9 @@ function jobToDraft(job: ScheduleJob): JobDraft {
       postcode: job.delivery.postcode ?? null,
       latitude: job.delivery.latitude,
       longitude: job.delivery.longitude,
+      ...(job.delivery.what3words
+        ? { what3words: job.delivery.what3words }
+        : {}),
     },
     deliveryNotes: job.delivery.notes ?? "",
     deliveryBloodBikeGroupId: job.delivery.bloodBikeGroupId ?? "",

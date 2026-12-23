@@ -85,6 +85,18 @@ describe("recordUsedLocations", () => {
     ).toBe("CF14 4XW");
   });
 
+  it("keeps a what3words address with the saved place", () => {
+    const mapped = {
+      ...GLAMORGAN,
+      placeId: "w3w:filled.count.soap",
+      what3words: "filled.count.soap",
+    };
+    recordUsedLocations([mapped]);
+
+    expect(recentLocations()).toEqual([mapped]);
+    expect(mostUsedLocations()).toEqual([mapped]);
+  });
+
   it("still loads places saved before postcodes existed", () => {
     localStorage.setItem(
       SAVED_LOCATIONS_KEY,

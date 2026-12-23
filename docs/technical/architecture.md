@@ -18,6 +18,7 @@ Plasma Controller is a browser SPA built with React Router. Controllers sign in 
 | Shifts UI | Active shifts, logon/logoff | `app/routes/shifts.tsx`, `app/lib/shifts.ts` |
 | Directory UI | Volunteer and bike search | `app/routes/directory.tsx`, `app/lib/directory.ts` |
 | Places | Google Maps autocomplete for job locations | `app/lib/places.ts` |
+| Map picker | Choose a job location on a Google Map and store its what3words address | `app/lib/google-maps.ts`, `app/lib/what3words.ts`, `app/components/map-location-picker.tsx` |
 | Backend (plasma-api) | Auth, jobs, shifts, directory | External; called via `VITE_API_BASE_URL` |
 
 ## Data / control flow
@@ -26,8 +27,9 @@ Plasma Controller is a browser SPA built with React Router. Controllers sign in 
 flowchart LR
   User[Controller] --> SPA[PlasmaController]
   SPA --> GIS[Google Identity Services]
-  SPA --> Maps[Google Maps Places]
+  SPA --> Maps[Google Maps JavaScript, Places and Geocoding]
   SPA --> API[plasma-api]
+  API --> W3W[what3words API]
   GIS -->|ID token| SPA
   SPA -->|Bearer token| API
 ```

@@ -71,6 +71,7 @@ const placeLocationSchema: z.ZodType<PlaceLocation> = z.object({
   postcode: z.string().nullish(),
   latitude: z.number(),
   longitude: z.number(),
+  what3words: z.string().nullish(),
 });
 
 const NOTES_MAX = 500;
@@ -1010,6 +1011,14 @@ function JobSummary({
             <p className="text-base font-semibold text-bb-gray-900 dark:text-bb-gray-100">
               {locationSummary(form.collection)}
             </p>
+            {form.collection?.what3words &&
+            !locationSummary(form.collection).startsWith(
+              `///${form.collection.what3words}`,
+            ) ? (
+              <p className="text-sm text-bb-gray-600 dark:text-bb-gray-300">
+                {`///${form.collection.what3words}`}
+              </p>
+            ) : null}
           </li>
           <li className="relative">
             <MapPin
@@ -1022,6 +1031,14 @@ function JobSummary({
             <p className="text-base font-semibold text-bb-gray-900 dark:text-bb-gray-100">
               {locationSummary(form.delivery)}
             </p>
+            {form.delivery?.what3words &&
+            !locationSummary(form.delivery).startsWith(
+              `///${form.delivery.what3words}`,
+            ) ? (
+              <p className="text-sm text-bb-gray-600 dark:text-bb-gray-300">
+                {`///${form.delivery.what3words}`}
+              </p>
+            ) : null}
           </li>
         </ol>
 

@@ -11,6 +11,7 @@ import { ApiError } from "~/lib/api-client";
 import { fetchBloodBikeGroups } from "~/lib/blood-bike-groups";
 import { fetchJobContents } from "~/lib/job-contents";
 import type { CreateJobPayload, DeliveryJob, PlaceLocation } from "~/lib/jobs";
+import { MapPickerContext } from "~/lib/map-picker";
 import type { PlacesLookup } from "~/lib/places";
 import type { PostcodeAreaMatch } from "~/lib/postcode-areas";
 import {
@@ -20,6 +21,7 @@ import {
 } from "~/lib/saved-locations";
 import { fetchVolunteers } from "~/lib/shifts";
 import { mockJobContents } from "../../tests/job-content-fixtures";
+import { stubMapPicker } from "../../tests/map-picker-fixtures";
 import { mockServiceAreas } from "../../tests/service-area-fixtures";
 import { NewJobForm } from "./new-job-form";
 
@@ -2273,5 +2275,98 @@ describe("NewJobForm contents", () => {
       "Dr. Smith",
     );
     expect(fetchJobContents).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("NewJobForm map picker", () => {
+  it("submits a map-picked place and ticks the service area from its postcode", async () => {
+    const user = userEvent.setup();
+    const createJob = vi.fn(async (_payload: CreateJobPayload) => CREATED_JOB);
+    const lookupPostcodeArea = vi.fn(async (postcode: string) =>
+      postcode === "CF10" ? { areaCode: "E", areaFullName: "East" } : null,
+    );
+    const stub = stubMapPicker({ zoom: 18 });
+
+    render(
+      <MapPickerContext value={stub.services}>
+        <NewJobForm
+          serviceAreas={mockServiceAreas}
+          jobContents={mockJobContents}
+          onCancel={() => {}}
+          placesLookup={stubLookup()}
+          createJob={createJob}
+          lookupPostcodeArea={lookupPostcodeArea}
+        />
+      </MapPickerContext>,
+    );
+
+    await user.type(
+      screen.getByLabelText(/Caller's name|Caller name/),
+      "Dr. Smith",
+    );
+    await user.type(screen.getByLabelText("Contact number"), "029 2074 7747");
+    await user.click(
+      await screen.findByRole("button", {
+        name: "Choose on map: Collect from",
+      }),
+    );
+    await waitFor(() => {
+      expect(stub.services.maps.createMap).toHaveBeenCalled();
+    });
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", { name: "Select centre of map" }),
+      ).toBeEnabled();
+    });
+    await waitFor(() => {
+      expect(
+        screen.getByRole("heading", { name: "Choose on map: Collect from" }),
+      ).toHaveFocus();
+    });
+
+    const point = { lat: 51.52085, lng: -3.19552 };
+    stub.tap(point);
+    stub.tap(point);
+    stub.tap(point);
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", { name: "Use this location" }),
+      ).toBeEnabled();
+    });
+    await user.click(screen.getByRole("button", { name: "Use this location" }));
+    await screen.findByDisplayValue(/Near St Mary Street, Cardiff/);
+    expect(screen.getAllByText("///filled.count.soap").length).toBeGreaterThan(
+      0,
+    );
+
+    await user.type(screen.getByLabelText("Deliver to"), "University");
+    await user.click(
+      await screen.findByRole("option", { name: DELIVERY.address }),
+    );
+    await screen.findByDisplayValue(DELIVERY.address);
+    await chooseContents(user, "Blood samples");
+
+    await waitFor(() => {
+      expect(lookupPostcodeArea).toHaveBeenCalledWith("CF10");
+    });
+    await revealServiceAreas(user);
+    await waitFor(() => {
+      expect(screen.getByRole("checkbox", { name: "East" })).toBeChecked();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Create job" }));
+
+    await waitFor(() => {
+      expect(createJob).toHaveBeenCalledTimes(1);
+    });
+    const [payload] = createJob.mock.calls[0];
+    expect(payload.collection).toEqual(
+      expect.objectContaining({
+        placeId: "w3w:filled.count.soap",
+        what3words: "filled.count.soap",
+        postcode: "CF10 1AA",
+      }),
+    );
+    expect(payload.serviceAreas).toEqual(["E"]);
   });
 });
