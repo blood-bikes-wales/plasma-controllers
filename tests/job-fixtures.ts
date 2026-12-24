@@ -563,6 +563,7 @@ export function stubJobsFetch(
         data: [
           { id: "content-1", name: "Blood samples" },
           { id: "content-2", name: "Medical samples" },
+          { id: "content-3", name: "Milk" },
         ],
       });
     }
