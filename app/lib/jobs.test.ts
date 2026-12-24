@@ -691,6 +691,17 @@ describe("jobAttentionLabel", () => {
     );
   });
 
+  it("does not ask to contact a mother on a milk job without one", () => {
+    expect(
+      label({ jobType: "milk", hasMother: false, needsMotherContact: false }),
+    ).toBeNull();
+    // Riders do not get needsMotherContact, so the fallback uses hasMother.
+    expect(label({ jobType: "milk", hasMother: false })).toBeNull();
+    expect(label({ jobType: "milk", hasMother: true })).toBe(
+      "Mother not contacted",
+    );
+  });
+
   it("says no rider is allocated on a future New job without a rider", () => {
     expect(label({ scheduledCollectionAt: future })).toBe("No rider allocated");
     expect(

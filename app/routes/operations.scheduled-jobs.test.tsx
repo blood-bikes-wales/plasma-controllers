@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -93,7 +93,10 @@ function stubFetch(
 
       if (url.endsWith("/job-contents") && method === "GET") {
         return jsonResponse({
-          data: [{ id: "c1", name: "Samples - Bloods", active: true }],
+          data: [
+            { id: "c1", name: "Samples - Bloods", active: true },
+            { id: "c2", name: "Milk", active: true },
+          ],
         });
       }
 
@@ -391,5 +394,51 @@ describe("OperationsScheduledJobsPage", () => {
     await user.selectOptions(screen.getByLabelText("Job type"), "standard");
     const restoredSelect = screen.getByLabelText("Contents");
     expect(restoredSelect).toHaveValue("");
+  });
+
+  it("saves a milk job with no mother, and asks for one when Yes is chosen", async () => {
+    const user = userEvent.setup();
+    setAuthToken("test-google-id-token");
+    const fetchStub = stubFetch();
+    vi.stubGlobal("fetch", fetchStub);
+
+    renderPage();
+    await screen.findByText("Weekday milk run");
+
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+    await user.selectOptions(await screen.findByLabelText("Job type"), "milk");
+    await user.type(screen.getByLabelText("Milk amount (ml)"), "750");
+    expect(screen.getByRole("radio", { name: "Yes" })).toBeChecked();
+
+    await user.click(
+      screen.getByRole("button", { name: "Save scheduled run" }),
+    );
+    expect(
+      await screen.findByText("Job 1: enter the mother's name."),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("radio", { name: "No" }));
+    expect(screen.queryByLabelText("Mother's name")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Bereavement job")).not.toBeInTheDocument();
+    await user.click(
+      screen.getByRole("button", { name: "Save scheduled run" }),
+    );
+
+    await waitFor(() =>
+      expect(
+        fetchStub.mock.calls.find(([, init]) => init?.method === "PATCH"),
+      ).toBeDefined(),
+    );
+    const patch = fetchStub.mock.calls.find(
+      ([, init]) => init?.method === "PATCH",
+    );
+    const body = JSON.parse(String(patch?.[1]?.body));
+    expect(body.jobs[0]).toMatchObject({
+      jobType: "milk",
+      contents: "Milk",
+      milkMillilitres: 750,
+      mother: null,
+      isBereavement: false,
+    });
   });
 });

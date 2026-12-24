@@ -253,6 +253,71 @@ describe("job edit helpers", () => {
     });
   });
 
+  describe("mother on a milk job", () => {
+    const milkJob: DeliveryJob = {
+      ...baseJob,
+      jobType: "milk",
+      contents: "Milk",
+      milkMillilitres: 2500,
+      isBereavement: true,
+      mother: {
+        name: "Megan Evans",
+        phone: "07700 900101",
+        secondaryPhone: null,
+      },
+    };
+
+    it("starts at Yes when the job has a mother and No when it has none", () => {
+      expect(draftFromJob(milkJob).motherInvolved).toBe("yes");
+      const noMother = { ...milkJob, mother: null, isBereavement: false };
+      const draft = draftFromJob(noMother);
+      expect(draft.motherInvolved).toBe("no");
+      expect(draftIsDirty(noMother, draft)).toBe(false);
+    });
+
+    it("sends mother: null when switching to No, without Bereavement", () => {
+      const draft = draftFromJob(milkJob);
+      draft.motherInvolved = "no";
+      draft.isBereavement = false;
+
+      expect(draftIsDirty(milkJob, draft)).toBe(true);
+      const result = buildUpdatePayload(milkJob, draft);
+      expect(result.errors).toEqual({});
+      expect(result.payload?.jobDetails).toEqual({ mother: null });
+    });
+
+    it("still requires a name and phone when a mother is involved", () => {
+      const noMother = { ...milkJob, mother: null, isBereavement: false };
+      const draft = draftFromJob(noMother);
+      draft.motherInvolved = "yes";
+
+      expect(buildUpdatePayload(noMother, draft).errors.mother).toBe(
+        "Enter the mother's name and telephone.",
+      );
+
+      draft.mother = {
+        name: "Jane Doe",
+        phone: "07700 900123",
+        secondaryPhone: null,
+      };
+      expect(buildUpdatePayload(noMother, draft).payload?.jobDetails).toEqual({
+        mother: {
+          name: "Jane Doe",
+          phone: "07700900123",
+          secondaryPhone: null,
+        },
+      });
+    });
+
+    it("does not ask for a quantity on a standard job", () => {
+      const draft = draftFromJob(baseJob);
+      draft.milkAmount = "";
+      expect(
+        buildUpdatePayload(baseJob, draft).errors.milkAmount,
+      ).toBeUndefined();
+    });
+  });
+
   it("keeps a map-picked what3words address on the draft", () => {
     const job = {
       ...baseJob,

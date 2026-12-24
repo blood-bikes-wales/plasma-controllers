@@ -2,6 +2,7 @@ import { CalendarClock, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { FieldError } from "~/components/field-error";
+import { MotherInvolvedChoice } from "~/components/mother-involved-choice";
 import { PlaceLocationField } from "~/components/place-location-field";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
@@ -23,12 +24,14 @@ import {
   type JobContentOption,
   milkContentsName,
   selectableJobContents,
+  standardJobContents,
 } from "~/lib/job-contents";
 import {
   isOtherContents as isOtherContentsName,
   JOB_TYPES,
   type JobType,
   MAX_MILK_MILLILITRES,
+  type MotherInvolved,
   type PlaceLocation,
 } from "~/lib/jobs";
 import {
@@ -64,6 +67,7 @@ type JobDraft = {
   senderPhone: string;
   senderOrganisation: string;
   milkAmount: string;
+  motherInvolved: MotherInvolved;
   motherName: string;
   motherPhone: string;
   motherSecondaryPhone: string;
@@ -112,6 +116,7 @@ function emptyJobDraft(): JobDraft {
     senderPhone: "",
     senderOrganisation: "",
     milkAmount: "",
+    motherInvolved: "yes",
     motherName: "",
     motherPhone: "",
     motherSecondaryPhone: "",
@@ -148,6 +153,7 @@ function jobToDraft(job: ScheduleJob): JobDraft {
     senderPhone: job.sender.phone,
     senderOrganisation: job.sender.organisation ?? "",
     milkAmount: job.milkMillilitres != null ? String(job.milkMillilitres) : "",
+    motherInvolved: job.jobType === "milk" && !job.mother ? "no" : "yes",
     motherName: job.mother?.name ?? "",
     motherPhone: job.mother?.phone ?? "",
     motherSecondaryPhone: job.mother?.secondaryPhone ?? "",
@@ -244,9 +250,7 @@ function draftProblems(form: ScheduleFormState): string[] {
     if (isOtherContentsName(job.contents) && job.otherContents.trim() === "") {
       problems.push(`${label}: describe the other contents.`);
     }
-    const needsMilkAmount =
-      job.jobType === "milk" || isMilkContents(job.contents);
-    if (needsMilkAmount) {
+    if (job.jobType === "milk") {
       const amount = Number(job.milkAmount);
       if (!job.milkAmount || Number.isNaN(amount) || amount <= 0) {
         problems.push(`${label}: enter how much milk is being collected.`);
@@ -255,7 +259,7 @@ function draftProblems(form: ScheduleFormState): string[] {
         problems.push(`${label}: milk quantity is too large.`);
       }
     }
-    if (job.jobType === "milk") {
+    if (job.jobType === "milk" && job.motherInvolved === "yes") {
       if (job.motherName.trim() === "") {
         problems.push(`${label}: enter the mother's name.`);
       }
@@ -271,6 +275,7 @@ function draftProblems(form: ScheduleFormState): string[] {
 }
 
 function draftToPayloadJob(job: JobDraft): ScheduleJob {
+  const hasMother = job.jobType === "milk" && job.motherInvolved === "yes";
   return {
     jobType: job.jobType,
     pickupTime: job.pickupTime,
@@ -279,19 +284,18 @@ function draftToPayloadJob(job: JobDraft): ScheduleJob {
       phone: job.senderPhone,
       organisation: job.senderOrganisation.trim() || null,
     },
-    mother:
-      job.jobType === "milk"
-        ? {
-            name: job.motherName.trim(),
-            phone: job.motherPhone,
-            secondaryPhone: job.motherSecondaryPhone || null,
-          }
-        : null,
+    mother: hasMother
+      ? {
+          name: job.motherName.trim(),
+          phone: job.motherPhone,
+          secondaryPhone: job.motherSecondaryPhone || null,
+        }
+      : null,
     milkMillilitres:
-      (job.jobType === "milk" || isMilkContents(job.contents)) && job.milkAmount
+      job.jobType === "milk" && job.milkAmount
         ? Math.round(Number(job.milkAmount))
         : null,
-    isBereavement: job.jobType === "milk" ? job.isBereavement : false,
+    isBereavement: hasMother ? job.isBereavement : false,
     collection: {
       ...(job.collection as PlaceLocation),
       notes: job.collectionNotes.trim() || null,
@@ -571,7 +575,7 @@ function JobDraftCard({
           />
         </div>
 
-        {job.jobType === "milk" || isMilkContents(job.contents) ? (
+        {job.jobType === "milk" ? (
           <div className="space-y-4 rounded-xl border border-bb-gray-200 p-3 dark:border-bb-gray-700">
             <div className="space-y-2">
               <Label
@@ -590,7 +594,17 @@ function JobDraftCard({
                 onChange={(event) => set("milkAmount", event.target.value)}
               />
             </div>
-            {job.jobType === "milk" ? (
+            <MotherInvolvedChoice
+              value={job.motherInvolved}
+              onChange={(motherInvolved) =>
+                onChange({
+                  ...job,
+                  motherInvolved,
+                  ...(motherInvolved === "no" ? { isBereavement: false } : {}),
+                })
+              }
+            />
+            {job.motherInvolved === "yes" ? (
               <>
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="space-y-2">
@@ -695,7 +709,7 @@ function JobDraftCard({
               <ContentsSelect
                 value={job.contents}
                 onChange={(value) => set("contents", value)}
-                contents={contents}
+                contents={standardJobContents(contents)}
               />
             </div>
             {isOtherContentsName(job.contents) ? (

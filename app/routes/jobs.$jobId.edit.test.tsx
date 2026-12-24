@@ -148,4 +148,40 @@ describe("Job edit page", () => {
     ).map((opt) => opt.textContent);
     expect(restoredOptions).not.toContain("Milk");
   });
+
+  it("saves a job switched to milk with no mother", async () => {
+    const user = userEvent.setup();
+    const { fetchStub } = renderEditor();
+
+    await screen.findByRole("heading", { name: /Edit JB-1042/i });
+    await user.click(screen.getByRole("radio", { name: /^Milk$/i }));
+    expect(screen.getByRole("radio", { name: "Yes" })).toBeChecked();
+    expect(screen.getByLabelText(/Mother's name/i)).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText(/Amount of milk/i), "1.5");
+    await user.click(screen.getByRole("radio", { name: "No" }));
+    expect(screen.queryByLabelText(/Mother's name/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Bereavement")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /Save changes/i }));
+
+    await waitFor(() => {
+      expect(
+        fetchStub.mock.calls.some(
+          ([, init]) => String(init?.method ?? "GET").toUpperCase() === "PATCH",
+        ),
+      ).toBe(true);
+    });
+    const patch = fetchStub.mock.calls.find(
+      ([, init]) => String(init?.method ?? "GET").toUpperCase() === "PATCH",
+    );
+    const body = JSON.parse(String(patch?.[1]?.body ?? "{}"));
+    expect(body.jobDetails).toMatchObject({
+      jobType: "milk",
+      contents: "Milk",
+      milkMillilitres: 1500,
+    });
+    expect(body.jobDetails).not.toHaveProperty("mother");
+    expect(body.jobDetails).not.toHaveProperty("isBereavement");
+  });
 });
