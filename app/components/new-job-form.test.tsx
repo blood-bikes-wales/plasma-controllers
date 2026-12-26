@@ -1497,6 +1497,51 @@ describe("NewJobForm service areas from the places", () => {
       );
     });
 
+    it("still requires the mother's name and phone when a mother is involved", async () => {
+      const user = userEvent.setup();
+      const createJob = renderDrawer();
+
+      await fillRequiredFields(user);
+      await user.click(
+        screen.getByRole("radio", { name: /Milk collection|Milk/ }),
+      );
+      expect(screen.getByRole("radio", { name: "Yes" })).toBeChecked();
+      await user.type(screen.getByLabelText(/Amount of milk/), "2.5");
+      await user.click(screen.getByRole("button", { name: "Create job" }));
+
+      expect(
+        (await screen.findAllByText("Enter the mother's name")).length,
+      ).toBeGreaterThanOrEqual(1);
+      expectErrorText("Enter the mother's phone number");
+      expect(createJob).not.toHaveBeenCalled();
+    });
+
+    it("submits a milk job with no mother when none is involved", async () => {
+      const user = userEvent.setup();
+      const createJob = renderDrawer();
+
+      await fillRequiredFields(user);
+      await user.click(
+        screen.getByRole("radio", { name: /Milk collection|Milk/ }),
+      );
+      await user.type(screen.getByLabelText(/Amount of milk/), "2.5");
+      await user.click(screen.getByRole("switch", { name: "Bereavement" }));
+      await user.click(screen.getByRole("radio", { name: "No" }));
+
+      expect(screen.queryByLabelText(/Mother's name/)).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("switch", { name: "Bereavement" }),
+      ).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole("button", { name: "Create job" }));
+
+      await waitFor(() => expect(createJob).toHaveBeenCalledOnce());
+      const payload = createJob.mock.calls[0][0];
+      expect(payload).toMatchObject({ jobType: "milk", milkMillilitres: 2500 });
+      expect(payload).not.toHaveProperty("mother");
+      expect(payload).not.toHaveProperty("isBereavement");
+    });
+
     it("submits millilitres as an integer when ml is selected", async () => {
       const user = userEvent.setup();
       const createJob = renderDrawer();
@@ -1992,7 +2037,7 @@ describe("NewJobForm contents", () => {
     await user.click(field);
     expect(
       screen.getAllByRole("option").map((option) => option.textContent),
-    ).toEqual(["Blood samples", "Milk", "Platelets"]);
+    ).toEqual(["Blood samples", "Platelets"]);
 
     await user.type(field, "plate");
     expect(screen.getAllByRole("option")).toHaveLength(1);
@@ -2029,7 +2074,7 @@ describe("NewJobForm contents", () => {
     await user.click(field);
     expect(
       screen.getAllByRole("option").map((option) => option.textContent),
-    ).toEqual(["Blood samples", "Milk", "Platelets"]);
+    ).toEqual(["Blood samples", "Platelets"]);
 
     // Switch back to Milk and submit — contents is automatically sent as "Milk".
     await user.click(

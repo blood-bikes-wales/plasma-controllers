@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { z } from "zod";
 
 import { FieldError } from "~/components/field-error";
+import { MotherInvolvedChoice } from "~/components/mother-involved-choice";
 import { PlaceLocationField } from "~/components/place-location-field";
 import { SearchableSelectField } from "~/components/searchable-select-field";
 import { Badge } from "~/components/ui/badge";
@@ -26,6 +27,7 @@ import {
   milkContentsName,
   NO_JOB_CONTENTS_MESSAGE,
   selectableJobContents,
+  standardJobContents,
 } from "~/lib/job-contents";
 import { placeTitle } from "~/lib/job-edit";
 import {
@@ -39,6 +41,7 @@ import {
   jobErrorMessage,
   MAX_MILK_MILLILITRES,
   type MilkUnit,
+  type MotherInvolved,
   milkAmountToMillilitres,
   type PlaceLocation,
   todayDateInput,
@@ -96,7 +99,7 @@ const JOB_TYPE_OPTIONS = [
   {
     value: "milk",
     label: "Milk collection",
-    description: "A request from a milk bank.",
+    description: "Any milk transfer, with or without a mother.",
   },
 ] as const;
 
@@ -109,6 +112,7 @@ const milkFieldsSchema = z.object({
   milkAmount: z.string(),
   milkUnit: z.enum(["L", "ml"]),
   isBereavement: z.boolean(),
+  motherInvolved: z.enum(["yes", "no"]),
   motherName: z.string(),
   motherPhone: z.string(),
   motherSecondaryPhone: z.string(),
@@ -118,6 +122,15 @@ type MilkFieldKey = keyof typeof milkFieldsSchema.shape;
 
 /** Every Milk-only form field, so leaving Milk can forget them together. */
 const MILK_FIELD_KEYS = Object.keys(milkFieldsSchema.shape) as MilkFieldKey[];
+
+/** Fields hidden when no mother is involved, so their errors go with them. */
+const MOTHER_ERROR_KEYS = [
+  "motherName",
+  "motherPhone",
+  "motherSecondaryPhone",
+  "isBereavement",
+  "mother",
+] as const;
 
 const MOTHER_NAME_REQUIRED = "Enter the mother's name";
 const MOTHER_PHONE_REQUIRED = "Enter the mother's phone number";
@@ -204,21 +217,20 @@ function validateTypeFields(
   form: z.infer<typeof newJobBaseSchema>,
   ctx: z.RefinementCtx,
 ) {
-  const needsMilkAmount =
-    form.jobType === "milk" || isMilkContents(form.contents);
-
-  if (needsMilkAmount) {
-    const parsed = parseMilkQuantity(form.milkAmount, form.milkUnit);
-    if ("error" in parsed) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["milkAmount"],
-        message: parsed.error,
-      });
-    }
+  if (form.jobType !== "milk") {
+    return;
   }
 
-  if (form.jobType !== "milk") {
+  const parsed = parseMilkQuantity(form.milkAmount, form.milkUnit);
+  if ("error" in parsed) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["milkAmount"],
+      message: parsed.error,
+    });
+  }
+
+  if (form.motherInvolved !== "yes") {
     return;
   }
 
@@ -303,6 +315,7 @@ const EMPTY_FORM: NewJobFormState = {
   milkAmount: "",
   milkUnit: "L",
   isBereavement: false,
+  motherInvolved: "yes",
   motherName: "",
   motherPhone: "",
   motherSecondaryPhone: "",
@@ -516,9 +529,10 @@ function MilkSection({
   unit,
   onAmountChange,
   onUnitChange,
+  motherInvolved,
+  onMotherInvolvedChange,
   isBereavement,
   onBereavementChange,
-  showBereavement = true,
   error,
   bereavementError,
 }: {
@@ -526,9 +540,10 @@ function MilkSection({
   unit: MilkUnit;
   onAmountChange: (value: string) => void;
   onUnitChange: (unit: MilkUnit) => void;
+  motherInvolved: MotherInvolved;
+  onMotherInvolvedChange: (value: MotherInvolved) => void;
   isBereavement: boolean;
   onBereavementChange: (value: boolean) => void;
-  showBereavement?: boolean;
   error?: string;
   bereavementError?: string;
 }) {
@@ -582,7 +597,11 @@ function MilkSection({
         </div>
         <FieldError message={error} />
       </div>
-      {showBereavement ? (
+      <MotherInvolvedChoice
+        value={motherInvolved}
+        onChange={onMotherInvolvedChange}
+      />
+      {motherInvolved === "yes" ? (
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-4">
             <div className="space-y-0.5">
@@ -734,19 +753,19 @@ function payloadFromForm(
     form.estimatedDelivery,
   );
 
-  const milk =
-    form.jobType === "milk" || isMilkContents(form.contents)
-      ? parseMilkQuantity(form.milkAmount, form.milkUnit)
-      : null;
+  const isMilk = form.jobType === "milk";
+  const hasMother = isMilk && form.motherInvolved === "yes";
+  const milk = isMilk
+    ? parseMilkQuantity(form.milkAmount, form.milkUnit)
+    : null;
   const secondaryPhone = canonicalUkPhone(form.motherSecondaryPhone);
-  const mother =
-    form.jobType === "milk"
-      ? {
-          name: form.motherName.trim(),
-          phone: canonicalUkPhone(form.motherPhone) ?? form.motherPhone.trim(),
-          ...(secondaryPhone ? { secondaryPhone } : {}),
-        }
-      : null;
+  const mother = hasMother
+    ? {
+        name: form.motherName.trim(),
+        phone: canonicalUkPhone(form.motherPhone) ?? form.motherPhone.trim(),
+        ...(secondaryPhone ? { secondaryPhone } : {}),
+      }
+    : null;
 
   return {
     jobType: form.jobType,
@@ -754,8 +773,8 @@ function payloadFromForm(
       ? { milkMillilitres: milk.millilitres }
       : {}),
     ...(mother ? { mother } : {}),
-    // Sent on milk jobs only: the API rejects it on any other type.
-    ...(form.jobType === "milk" ? { isBereavement: form.isBereavement } : {}),
+    // The API only accepts Bereavement on a milk job with a mother.
+    ...(hasMother ? { isBereavement: form.isBereavement } : {}),
     sender,
     collection: withStop(
       form.collection,
@@ -975,15 +994,16 @@ function JobSummary({
   const areaLabels = form.serviceAreas.map((code) =>
     serviceAreaLabel(code, serviceAreas),
   );
-  const showMilkQty =
-    (form.jobType === "milk" || isMilkContents(form.contents)) &&
-    form.milkAmount.trim() !== "";
+  const showMilkQty = form.jobType === "milk" && form.milkAmount.trim() !== "";
   const milkSummary = showMilkQty
     ? formatMilkQuantity(
         milkAmountToMillilitres(form.milkAmount, form.milkUnit),
       )
     : "";
-  const showBereavement = form.jobType === "milk" && form.isBereavement;
+  const showBereavement =
+    form.jobType === "milk" &&
+    form.motherInvolved === "yes" &&
+    form.isBereavement;
   const deliveryEstimate =
     form.estimatedDelivery.trim() !== ""
       ? `Today · about ${form.estimatedDelivery}`
@@ -1335,6 +1355,26 @@ export function NewJobForm({
           : next;
       }
       for (const key of MILK_FIELD_KEYS) {
+        delete next[key];
+      }
+      return Object.keys(next).length === Object.keys(current).length
+        ? current
+        : next;
+    });
+  }
+
+  function handleMotherInvolvedChange(motherInvolved: MotherInvolved) {
+    setForm((current) => ({
+      ...current,
+      motherInvolved,
+      ...(motherInvolved === "no" ? { isBereavement: false } : {}),
+    }));
+    if (motherInvolved === "yes") {
+      return;
+    }
+    setErrors((current) => {
+      const next = { ...current };
+      for (const key of MOTHER_ERROR_KEYS) {
         delete next[key];
       }
       return Object.keys(next).length === Object.keys(current).length
@@ -1702,10 +1742,12 @@ export function NewJobForm({
                         updateField("otherContents", "");
                       }
                     }}
-                    options={(jobContents ?? []).map((entry) => ({
-                      value: entry.name,
-                      label: entry.name,
-                    }))}
+                    options={standardJobContents(jobContents ?? []).map(
+                      (entry) => ({
+                        value: entry.name,
+                        label: entry.name,
+                      }),
+                    )}
                     placeholder={
                       jobContents === null && !contentsError
                         ? "Loading…"
@@ -1756,17 +1798,18 @@ export function NewJobForm({
                   ) : null}
                 </>
               ) : null}
-              {isMilk || isMilkContents(form.contents) ? (
+              {isMilk ? (
                 <MilkSection
                   amount={form.milkAmount}
                   unit={form.milkUnit}
                   onAmountChange={(value) => updateField("milkAmount", value)}
                   onUnitChange={(unit) => updateField("milkUnit", unit)}
+                  motherInvolved={form.motherInvolved}
+                  onMotherInvolvedChange={handleMotherInvolvedChange}
                   isBereavement={form.isBereavement}
                   onBereavementChange={(value) =>
                     updateField("isBereavement", value)
                   }
-                  showBereavement={isMilk}
                   error={errors.milkAmount}
                   bereavementError={errors.isBereavement}
                 />
@@ -1785,7 +1828,7 @@ export function NewJobForm({
                 error={errors.collection}
                 lookup={placesLookup}
               />
-              {isMilk ? (
+              {isMilk && form.motherInvolved === "yes" ? (
                 <div className="space-y-3 rounded-xl bg-bb-gray-50 p-4 dark:bg-bb-gray-900/40">
                   <p className="text-base text-bb-gray-600 dark:text-bb-gray-300">
                     These details are separate from the caller&apos;s and will

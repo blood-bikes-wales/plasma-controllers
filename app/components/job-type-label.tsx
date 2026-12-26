@@ -15,11 +15,11 @@ export function JobTypeLabel({
   job: Pick<DeliveryJob, "jobType" | "milkMillilitres">;
   className?: string;
 }) {
-  const quantity = formatMilkQuantity(job.milkMillilitres);
-
-  if (!isMilkJob(job) && !quantity) {
+  if (!isMilkJob(job)) {
     return null;
   }
+
+  const quantity = formatMilkQuantity(job.milkMillilitres);
 
   return (
     <p

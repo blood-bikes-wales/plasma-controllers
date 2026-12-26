@@ -1,4 +1,3 @@
-import { isMilkContents } from "~/lib/job-contents";
 import type {
   DeliveryJob,
   JobDeliveryRecord,
@@ -8,6 +7,7 @@ import type {
   JobSender,
   JobType,
   MilkUnit,
+  MotherInvolved,
   UpdateJobPayload,
 } from "~/lib/jobs";
 import {
@@ -32,6 +32,7 @@ export type JobEditDraft = {
   milkUnit: MilkUnit;
   isBereavement: boolean;
   sender: JobSender;
+  motherInvolved: MotherInvolved;
   mother: JobMother;
   contents: string;
   otherContents: string;
@@ -86,6 +87,8 @@ export function draftFromJob(job: DeliveryJob): JobEditDraft {
       phone: formatUkPhoneDisplay(job.sender.phone),
       organisation: job.sender.organisation ?? null,
     },
+    // A standard job switched to milk starts by asking for a mother.
+    motherInvolved: jobType === "milk" && !job.mother ? "no" : "yes",
     mother: {
       name: job.mother?.name ?? "",
       phone: formatUkPhoneDisplay(job.mother?.phone ?? ""),
@@ -213,16 +216,17 @@ export function draftIsDirty(job: DeliveryJob, draft: JobEditDraft): boolean {
     return true;
   }
 
-  const needsMilkAmount =
-    draft.jobType === "milk" || isMilkContents(draft.contents);
-  if (needsMilkAmount) {
+  if (draft.jobType === "milk") {
     const draftMl = milkAmountToMillilitres(draft.milkAmount, draft.milkUnit);
     if ((job.milkMillilitres ?? null) !== (draftMl ?? null)) {
       return true;
     }
+    if (Boolean(job.mother) !== (draft.motherInvolved === "yes")) {
+      return true;
+    }
   }
 
-  if (draft.jobType === "milk") {
+  if (draft.jobType === "milk" && draft.motherInvolved === "yes") {
     if ((job.isBereavement === true) !== draft.isBereavement) {
       return true;
     }
@@ -372,10 +376,10 @@ export function buildUpdatePayload(
     errors.revision = "Reload this job before saving — it has no revision yet.";
   }
 
-  const needsMilkAmount =
-    draft.jobType === "milk" || isMilkContents(draft.contents);
+  const isMilk = draft.jobType === "milk";
+  const hasMother = isMilk && draft.motherInvolved === "yes";
 
-  if (needsMilkAmount) {
+  if (isMilk) {
     const millilitres = milkAmountToMillilitres(
       draft.milkAmount,
       draft.milkUnit,
@@ -390,9 +394,15 @@ export function buildUpdatePayload(
     } else if (millilitres > MAX_MILK_MILLILITRES) {
       errors.milkAmount = `Quantity must be ${MAX_MILK_MILLILITRES} ml (100 L) or fewer`;
     }
+    if (
+      draft.collectionRecord &&
+      draft.collectionRecord.tagNumber.trim() === ""
+    ) {
+      errors.tagNumber = "Enter the tag number";
+    }
   }
 
-  if (draft.jobType === "milk") {
+  if (hasMother) {
     if (draft.mother.name.trim() === "" || draft.mother.phone.trim() === "") {
       errors.mother = "Enter the mother's name and telephone.";
     } else if (
@@ -401,12 +411,6 @@ export function buildUpdatePayload(
         !isUkPhoneNumber(draft.mother.secondaryPhone ?? ""))
     ) {
       errors.mother = UK_PHONE_MESSAGE;
-    }
-    if (
-      draft.collectionRecord &&
-      draft.collectionRecord.tagNumber.trim() === ""
-    ) {
-      errors.tagNumber = "Enter the tag number";
     }
   }
 
@@ -467,21 +471,21 @@ export function buildUpdatePayload(
     jobDetails.jobType = draft.jobType;
   }
 
-  if (needsMilkAmount) {
+  if (isMilk) {
     const millilitres = milkAmountToMillilitres(
       draft.milkAmount,
       draft.milkUnit,
     );
-    if (
-      millilitres !== null &&
-      ((job.milkMillilitres ?? null) !== millilitres ||
-        draft.contents !== job.contents)
-    ) {
+    if (millilitres !== null && (job.milkMillilitres ?? null) !== millilitres) {
       jobDetails.milkMillilitres = millilitres;
     }
   }
 
-  if (draft.jobType === "milk") {
+  if (isMilk && !hasMother && job.mother) {
+    jobDetails.mother = null;
+  }
+
+  if (hasMother) {
     if ((job.isBereavement === true) !== draft.isBereavement) {
       jobDetails.isBereavement = draft.isBereavement;
     }

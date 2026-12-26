@@ -118,13 +118,16 @@ export type ScheduledRunInfo = {
   rotaTitle: string | null;
 };
 
+/** Answer to "Is a mother involved?" on a milk job form. */
+export type MotherInvolved = "yes" | "no";
+
 export type CreateJobPayload = {
   jobType: JobType;
   /** Required when `jobType` is "milk", and must be left out otherwise. Integer ml. */
   milkMillilitres?: number;
-  /** Required when `jobType` is "milk", and must be left out otherwise. */
+  /** Milk jobs only, and optional: left out when no mother is involved. */
   mother?: JobMother;
-  /** Only valid when `jobType` is "milk": the API rejects true on any other type. */
+  /** Only valid on a milk job with a mother: the API rejects true otherwise. */
   isBereavement?: boolean;
   sender: JobSender;
   collection: PlaceLocation & {
@@ -198,8 +201,14 @@ export type DeliveryJob = {
    */
   isBereavement?: boolean;
   /**
-   * Mother's contact on a milk job. Null on other jobs, and absent for roles
-   * that cannot create jobs (rider, driver, trustee), so only render it when set.
+   * Whether a milk job involves a mother (false for hospital-to-hospital or
+   * milk bank transfers). Every role gets it; absent on an API that predates it.
+   */
+  hasMother?: boolean;
+  /**
+   * Mother's contact on a milk job. Null on other jobs and on milk jobs with no
+   * mother, and absent for roles that cannot create jobs (rider, driver,
+   * trustee), so only render it when set.
    */
   mother?: JobMother | null;
   isRelay?: boolean;
@@ -936,13 +945,14 @@ export function jobCardRiderSummary(job: DeliveryJob): string {
  *
  * `needsMotherContact` is only sent to roles that can create jobs. When the key
  * is absent (rider, driver, trustee, or an API that predates it) the same rule
- * the API uses is derived from fields every role gets: milk, New, and no
- * scheduled time. `now` is injectable so tests do not depend on the clock.
+ * the API uses is derived from fields every role gets: milk with a mother, New,
+ * and no scheduled time. `now` is injectable so tests do not depend on the clock.
  */
 export function jobAttentionLabel(
   job: Pick<
     DeliveryJob,
     | "jobType"
+    | "hasMother"
     | "status"
     | "needsMotherContact"
     | "scheduledCollectionAt"
@@ -963,7 +973,8 @@ export function jobAttentionLabel(
     return null;
   }
 
-  const unscheduledMilk = isMilkJob(job) && !job.scheduledCollectionAt;
+  const unscheduledMilk =
+    isMilkJob(job) && job.hasMother !== false && !job.scheduledCollectionAt;
   const mothersNotContacted =
     job.needsMotherContact === undefined
       ? unscheduledMilk

@@ -15,6 +15,7 @@ import {
   useSearchParams,
 } from "react-router";
 import { FieldError } from "~/components/field-error";
+import { MotherInvolvedChoice } from "~/components/mother-involved-choice";
 import { PlaceLocationField } from "~/components/place-location-field";
 import { SearchableSelectField } from "~/components/searchable-select-field";
 import { Button } from "~/components/ui/button";
@@ -466,7 +467,7 @@ export default function JobEditPage() {
           </div>
         </div>
 
-        {draft.jobType === "milk" || isMilkContents(draft.contents) ? (
+        {draft.jobType === "milk" ? (
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="milk-amount" className={LABEL_CLASS}>
@@ -527,8 +528,17 @@ export default function JobEditPage() {
               </div>
               <FieldError message={fieldErrors.milkAmount} />
             </div>
-            {draft.jobType === "milk" ? (
-              <label className="flex min-h-11 items-end gap-3 pb-2 text-lg text-bb-gray-900 dark:text-bb-gray-100">
+            <MotherInvolvedChoice
+              value={draft.motherInvolved}
+              onChange={(motherInvolved) =>
+                patchDraft({
+                  motherInvolved,
+                  ...(motherInvolved === "no" ? { isBereavement: false } : {}),
+                })
+              }
+            />
+            {draft.motherInvolved === "yes" ? (
+              <label className="flex min-h-11 items-center gap-3 text-lg text-bb-gray-900 dark:text-bb-gray-100 sm:col-span-2">
                 <input
                   type="checkbox"
                   className="size-5 accent-bb-cta"
@@ -599,7 +609,7 @@ export default function JobEditPage() {
           />
         </div>
 
-        {draft.jobType === "milk" ? (
+        {draft.jobType === "milk" && draft.motherInvolved === "yes" ? (
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="mother-name" className={LABEL_CLASS}>
@@ -682,7 +692,9 @@ export default function JobEditPage() {
                 ) : null}
                 {[
                   ...(draft.contents !== "" ? [draft.contents] : []),
-                  ...contentsOptions.filter((name) => name !== draft.contents),
+                  ...contentsOptions.filter(
+                    (name) => name !== draft.contents && !isMilkContents(name),
+                  ),
                 ].map((name) => (
                   <option key={name} value={name}>
                     {name}
