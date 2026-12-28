@@ -1542,6 +1542,33 @@ describe("NewJobForm service areas from the places", () => {
       expect(payload).not.toHaveProperty("isBereavement");
     });
 
+    it("labels a same-day milk collection time without (optional) but still allows it blank", async () => {
+      const user = userEvent.setup();
+      const createJob = renderDrawer();
+
+      await fillRequiredFields(user);
+      expect(
+        screen.getByLabelText("Collection time (optional)"),
+      ).toBeInTheDocument();
+
+      await user.click(
+        screen.getByRole("radio", { name: /Milk collection|Milk/ }),
+      );
+      expect(screen.getByLabelText("Collection time")).toHaveValue("");
+      expect(
+        screen.queryByLabelText("Collection time (optional)"),
+      ).not.toBeInTheDocument();
+
+      await user.type(screen.getByLabelText(/Amount of milk/), "2.5");
+      await fillMother(user);
+      await user.click(screen.getByRole("button", { name: "Create job" }));
+
+      await waitFor(() => expect(createJob).toHaveBeenCalledOnce());
+      expect(createJob.mock.calls[0][0]).not.toHaveProperty(
+        "scheduledCollectionAt",
+      );
+    });
+
     it("submits millilitres as an integer when ml is selected", async () => {
       const user = userEvent.setup();
       const createJob = renderDrawer();

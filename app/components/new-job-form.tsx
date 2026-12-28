@@ -1914,7 +1914,7 @@ export function NewJobForm({
                 <div className="space-y-2">
                   <Label htmlFor="collection-time">
                     Collection time
-                    {futureCollection ? "" : " (optional)"}
+                    {futureCollection || isMilk ? "" : " (optional)"}
                   </Label>
                   <Input
                     id="collection-time"
