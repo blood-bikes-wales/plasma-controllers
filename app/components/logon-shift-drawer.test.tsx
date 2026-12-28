@@ -104,6 +104,21 @@ describe("LogonShiftDrawer", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("keeps the log-on actions in the same scroll area as the form", () => {
+    renderDrawer();
+
+    const body = screen.getByTestId("logon-drawer-body");
+    expect(body).toContainElement(
+      screen.getByRole("combobox", { name: "Rider" }),
+    );
+    expect(body).toContainElement(
+      screen.getByRole("button", { name: "Log on rider" }),
+    );
+    expect(body).toContainElement(
+      screen.getByRole("button", { name: "Cancel" }),
+    );
+  });
+
   it("requires a rider and a bike before logging on", async () => {
     const user = userEvent.setup();
     const { onLogon } = renderDrawer();

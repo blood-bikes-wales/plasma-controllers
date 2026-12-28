@@ -47,7 +47,7 @@ type LogonShiftDrawerProps = {
 };
 
 const SHEET_CONTENT_CLASS =
-  "flex w-full max-w-full flex-col gap-0 bg-bb-gray-50 p-0 data-[side=right]:w-full data-[side=right]:max-w-full sm:max-w-xl data-[side=right]:sm:max-w-xl dark:bg-background";
+  "flex w-full max-w-full flex-col gap-0 bg-bb-gray-50 p-0 data-[side=right]:w-full data-[side=right]:max-w-full sm:max-w-xl data-[side=right]:sm:max-w-xl dark:bg-background max-sm:bottom-auto max-sm:h-[100svh]";
 
 function errorMessage(caught: unknown, fallback: string): string {
   if (caught instanceof ApiError && caught.message) {
@@ -290,8 +290,11 @@ export function LogonShiftDrawer({
           </SheetDescription>
         </SheetHeader>
 
-        <div className="flex min-h-0 flex-1 flex-col">
-          <div className="flex-1 space-y-6 overflow-y-auto scroll-pb-10 px-5 py-5 pb-10">
+        <div
+          data-testid="logon-drawer-body"
+          className="flex min-h-0 flex-1 flex-col overflow-y-auto sm:overflow-hidden"
+        >
+          <div className="space-y-6 px-5 py-5 pb-10 sm:min-h-0 sm:flex-1 sm:overflow-y-auto sm:scroll-pb-10">
             {discardOpen ? (
               <div
                 role="alertdialog"
@@ -416,7 +419,7 @@ export function LogonShiftDrawer({
             ) : null}
           </div>
 
-          <div className="shrink-0 space-y-3 border-t border-bb-gray-100 bg-bb-white px-5 py-4 dark:border-bb-gray-700 dark:bg-card">
+          <div className="space-y-3 border-t border-bb-gray-100 bg-bb-white px-5 py-4 sm:shrink-0 dark:border-bb-gray-700 dark:bg-card">
             <p
               id={summaryId}
               className="text-base text-bb-gray-700 dark:text-bb-gray-200"
@@ -427,7 +430,7 @@ export function LogonShiftDrawer({
               {" · "}
               {summaryBike}
             </p>
-            <SheetFooter className="gap-3 p-0 sm:flex-row">
+            <SheetFooter className="mt-0 gap-3 p-0 sm:flex-row">
               <Button
                 type="button"
                 className="h-14 min-h-14 w-full rounded-bb-button text-base font-bold sm:flex-1"
