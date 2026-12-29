@@ -12,6 +12,7 @@ import JobsDetailPage from "~/routes/jobs.$jobId";
 import JobsEditPage from "~/routes/jobs.$jobId.edit";
 import JobsNewRoute from "~/routes/jobs-new";
 import JobsNewAssignRoute from "~/routes/jobs-new-assign";
+import LocatePage from "~/routes/locate";
 import LoginPage from "~/routes/login";
 import NoAccessPage from "~/routes/no-access";
 import OperationsLayout from "~/routes/operations";
@@ -28,6 +29,7 @@ import ShiftsPage from "~/routes/shifts";
 export const appRoutes: RouteObject[] = [
   { index: true, Component: Index },
   { path: "login", Component: LoginPage },
+  { path: "locate", Component: LocatePage },
   {
     Component: ProtectedLayout,
     children: [

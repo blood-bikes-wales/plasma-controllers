@@ -57,6 +57,18 @@ describe("routes", () => {
     });
   });
 
+  it("renders the public locate page without signing in", async () => {
+    window.location.hash = "";
+    renderWithRouter(appRoutes, "/locate");
+
+    expect(
+      await screen.findByRole("heading", { name: "Share your pickup" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("This link is no longer available."),
+    ).toBeInTheDocument();
+  });
+
   it("renders the login page at /login", async () => {
     renderWithRouter(appRoutes, "/login");
 

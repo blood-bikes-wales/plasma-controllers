@@ -1,6 +1,8 @@
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 
 import { FieldError } from "~/components/field-error";
+import { LocationActionCard } from "~/components/location-action-card";
+import { LocationShareControl } from "~/components/location-share-control";
 import { MapLocationPicker } from "~/components/map-location-picker";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
@@ -36,6 +38,8 @@ type PlaceLocationFieldProps = {
   onChange: (value: PlaceLocation | null) => void;
   error?: string;
   lookup?: PlacesLookup;
+  /** Collect from on new and edit job: offer a collector location link. */
+  allowLocationShare?: boolean;
 };
 
 function OptionLabel({
@@ -111,6 +115,7 @@ export function PlaceLocationField({
   onChange,
   error,
   lookup = googlePlacesLookup,
+  allowLocationShare = false,
 }: PlaceLocationFieldProps) {
   const listboxId = useId();
   const listRef = useRef<HTMLDivElement>(null);
@@ -421,34 +426,45 @@ export function PlaceLocationField({
         </div>
       ) : null}
       {mapPicker ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-bb-gray-300 bg-bb-gray-50 px-3.5 py-2.5 dark:border-bb-gray-700 dark:bg-bb-gray-900/40">
-          <div className="space-y-0.5">
-            <p className="text-sm font-medium text-bb-gray-800 dark:text-bb-gray-100">
-              Unable to find an address?
-            </p>
-            <p className="text-xs text-bb-gray-600 dark:text-bb-gray-300">
-              Pin the exact spot on the map.
-            </p>
-          </div>
-          <Button
-            type="button"
-            variant={noMatches ? "default" : "outline"}
-            className={
-              noMatches
-                ? "min-h-11 shrink-0"
-                : "min-h-11 shrink-0 bg-bb-white dark:bg-card"
+        <div
+          className={
+            allowLocationShare
+              ? "grid grid-cols-1 gap-3 md:grid-cols-2"
+              : undefined
+          }
+          data-testid={allowLocationShare ? "location-action-cards" : undefined}
+        >
+          <LocationActionCard
+            title="Unable to find an address?"
+            description="Pin the exact spot on the map."
+            action={
+              <Button
+                type="button"
+                variant={noMatches ? "default" : "outline"}
+                className={
+                  noMatches
+                    ? "min-h-11 w-full"
+                    : "min-h-11 w-full bg-bb-white dark:bg-card"
+                }
+                aria-label={`Choose on map: ${label}`}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => setPickerOpen(true)}
+              >
+                {noMatches ? null : (
+                  <span
+                    aria-hidden="true"
+                    className="mr-1 font-bold text-bb-cta"
+                  >
+                    {"///"}
+                  </span>
+                )}
+                Choose on map
+              </Button>
             }
-            aria-label={`Choose on map: ${label}`}
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => setPickerOpen(true)}
-          >
-            {noMatches ? null : (
-              <span aria-hidden="true" className="mr-1 font-bold text-bb-cta">
-                {"///"}
-              </span>
-            )}
-            Choose on map
-          </Button>
+          />
+          {allowLocationShare ? (
+            <LocationShareControl onChange={onChange} />
+          ) : null}
         </div>
       ) : null}
       {mapPicker && pickerOpen ? (

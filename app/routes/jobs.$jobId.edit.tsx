@@ -799,6 +799,7 @@ export default function JobEditPage() {
         <PlaceLocationField
           id="edit-collection-place"
           label="Collect from"
+          allowLocationShare
           value={draft.collection}
           onChange={(value) => {
             if (!value) {

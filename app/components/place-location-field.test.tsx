@@ -545,6 +545,52 @@ describe("PlaceLocationField", () => {
       ).toBeInTheDocument();
     });
 
+    it("offers a collector location link only when asked", async () => {
+      const stub = stubMapPicker({ zoom: 18 });
+      const { rerender } = render(
+        <MapPickerContext value={stub.services}>
+          <PlaceLocationField
+            id="collection-location"
+            label="Collect from"
+            value={null}
+            onChange={() => {}}
+            lookup={stubLookup()}
+          />
+        </MapPickerContext>,
+      );
+
+      expect(
+        screen.queryByRole("button", {
+          name: "Ask them to share their location",
+        }),
+      ).not.toBeInTheDocument();
+
+      rerender(
+        <MapPickerContext value={stub.services}>
+          <PlaceLocationField
+            id="collection-location"
+            label="Collect from"
+            value={null}
+            onChange={() => {}}
+            lookup={stubLookup()}
+            allowLocationShare
+          />
+        </MapPickerContext>,
+      );
+
+      expect(
+        await screen.findByRole("button", {
+          name: "Ask them to share their location",
+        }),
+      ).toBeInTheDocument();
+      expect(screen.getByTestId("location-action-cards").className).toContain(
+        "grid-cols-1",
+      );
+      expect(screen.getByTestId("location-action-cards").className).toContain(
+        "md:grid-cols-2",
+      );
+    });
+
     it("promotes the map button when place search finds nothing", async () => {
       const user = userEvent.setup();
       renderWithMap({
