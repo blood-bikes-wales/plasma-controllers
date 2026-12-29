@@ -19,6 +19,7 @@ Plasma Controller is a browser SPA built with React Router. Controllers sign in 
 | Directory UI | Volunteer and bike search | `app/routes/directory.tsx`, `app/lib/directory.ts` |
 | Places | Google Maps autocomplete for job locations | `app/lib/places.ts` |
 | Map picker | Choose a job location on a Google Map and store its what3words address | `app/lib/google-maps.ts`, `app/lib/what3words.ts`, `app/components/map-location-picker.tsx` |
+| Collector location link | Mint a 2-hour `/locate#token` link, wait for a pin, then fill Collect from | `app/lib/location-shares.ts`, `app/components/location-share-control.tsx`, `app/routes/locate.tsx` |
 | Backend (plasma-api) | Auth, jobs, shifts, directory | External; called via `VITE_API_BASE_URL` |
 
 ## Data / control flow
@@ -67,6 +68,7 @@ User settings from `/me` (job list prefs and `fontScale`) live on the API, not i
 |------|--------|--------|
 | `/` | `_index.tsx` | Redirects to `/login` |
 | `/login` | `login.tsx` | Public; Google Sign-In button |
+| `/locate` | `locate.tsx` | Public; collector pins a pickup from a fragment token |
 | `/no-access` | `no-access.tsx` | Signed in but no Plasma roles |
 | `/select-role` | `select-role.tsx` | Pick active role when user has 2+ roles |
 | `/dashboard` | `dashboard.tsx` | Under `dashboard-layout`; placeholder |
@@ -77,7 +79,7 @@ User settings from `/me` (job list prefs and `fontScale`) live on the API, not i
 | `/shifts` | `shifts.tsx` | Active shifts; logon/logoff (admin/controller) |
 | `/directory` | `directory.tsx` | Search volunteers and bikes |
 
-All routes except `/login` sit under `protected-layout.tsx`, which enforces authentication, Plasma role access, role selection, and per-path capability checks.
+`/login` and `/locate` are public. Every other route sits under `protected-layout.tsx`, which enforces authentication, Plasma role access, role selection, and per-path capability checks.
 
 ### Primary navigation
 
@@ -125,6 +127,8 @@ All calls go through `apiFetch` with `Authorization: Bearer <google_id_token>` u
 | `POST /bikes/:id/return-to-lockup` | `bikes.ts` | Bikes page "Return to lockup" on a bike shown "At home: {rider}", so any rider in its area can use it again |
 | `GET /directory/volunteers` | `directory.ts` | Search volunteers |
 | `GET /directory/bikes`, `GET /directory/bikes/:id` | `directory.ts` | Search bikes, mileage history |
+| `POST /location-shares`, `GET /location-shares/:id`, `DELETE /location-shares/:id` | `location-shares.ts` | Mint, poll, and revoke a collector location link |
+| `GET /public/location-share`, `POST /public/location-share/pin` | `location-shares.ts` | Public locate page; token in `X-Location-Share-Token`, `skipAuth` |
 
 Job statuses from the API: **New**, **Allocated**, **Collected**, **Delivered**, **Cancelled**. Relay jobs can have child legs.
 
@@ -155,6 +159,7 @@ Job statuses from the API: **New**, **Allocated**, **Collected**, **Delivered**,
 | `GET /me` returns 401 | Token cleared; user redirected to `/login` |
 | `GET /me` returns 403 | Login form shows organisation-account message |
 | API 401 on any call | `apiFetch` dispatches `plasma:unauthorized`; session cleared |
+| Collector location link unusable | `/locate` shows a generic unavailable message; the public API never returns 401 |
 | No Plasma roles | Redirect to `/no-access` |
 | Multi-role, no selection | Redirect to `/select-role` |
 | Job not found | Detail page shows not-found state |

@@ -8,6 +8,7 @@ import {
 export default [
   index("routes/_index.tsx"),
   route("login", "routes/login.tsx"),
+  route("locate", "routes/locate.tsx"),
   layout("routes/protected-layout.tsx", [
     route("no-access", "routes/no-access.tsx"),
     route("select-role", "routes/select-role.tsx"),

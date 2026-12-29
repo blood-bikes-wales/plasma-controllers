@@ -1827,6 +1827,7 @@ export function NewJobForm({
                 onChange={(next) => handlePlaceChange("collection", next)}
                 error={errors.collection}
                 lookup={placesLookup}
+                allowLocationShare
               />
               {isMilk && form.motherInvolved === "yes" ? (
                 <div className="space-y-3 rounded-xl bg-bb-gray-50 p-4 dark:bg-bb-gray-900/40">
