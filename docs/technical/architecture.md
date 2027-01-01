@@ -78,12 +78,13 @@ User settings from `/me` (job list prefs and `fontScale`) live on the API, not i
 | `/jobs/:jobId` | `jobs.$jobId.tsx` | Job detail, lifecycle actions, relay UI |
 | `/shifts` | `shifts.tsx` | Active shifts; logon/logoff (admin/controller) |
 | `/directory` | `directory.tsx` | Search volunteers and bikes |
+| `/audit` | `audit.tsx` | Read-only audit trail for trustees and administrators |
 
 `/login` and `/locate` are public. Every other route sits under `protected-layout.tsx`, which enforces authentication, Plasma role access, role selection, and per-path capability checks.
 
 ### Primary navigation
 
-`dashboard-layout.tsx` renders nav items from `navAreasForRole()` in `app/lib/capabilities.ts`. All Plasma roles (admin, controller, trustee, rider, driver) see **Jobs**, **Shifts**, and **Directory**.
+`dashboard-layout.tsx` renders nav items from `navAreasForRole()` in `app/lib/capabilities.ts`. All Plasma roles (admin, controller, trustee, rider, driver) see **Jobs**, **Shifts**, and **Directory**. Administrators, controllers, and trustees also see **Bikes**. Administrators and trustees see **Operations** and **Audit log**.
 
 Job creation and shift management are further restricted in the route components: only admin and controller roles can create jobs or log riders on/off shift.
 
@@ -97,7 +98,8 @@ Job creation and shift management are further restricted in the route components
 | `app/lib/active-role.ts` | Persisted active role across reloads |
 | `app/lib/api-client.ts` | `apiFetch`, `ApiError`, `UNAUTHORIZED_EVENT` |
 | `app/lib/roles.ts` | `Role` enum, `parseRoles`, labels |
-| `app/lib/capabilities.ts` | Nav areas, `canAccessPath`, `canCreateJobs` |
+| `app/lib/capabilities.ts` | Nav areas, `canAccessPath`, `canCreateJobs`, `canViewAudit` |
+| `app/lib/audit.ts` | Audit log client, date bounds, and entry formatting |
 | `app/lib/google-sign-in.ts` | Load GIS script, render official sign-in button |
 | `app/lib/jobs.ts` | Job CRUD, lifecycle actions, relay |
 | `app/lib/shifts.ts` | Active shifts, logon/logoff, volunteer/bike lists |
@@ -129,6 +131,7 @@ All calls go through `apiFetch` with `Authorization: Bearer <google_id_token>` u
 | `GET /directory/bikes`, `GET /directory/bikes/:id` | `directory.ts` | Search bikes, mileage history |
 | `POST /location-shares`, `GET /location-shares/:id`, `DELETE /location-shares/:id` | `location-shares.ts` | Mint, poll, and revoke a collector location link |
 | `GET /public/location-share`, `POST /public/location-share/pin` | `location-shares.ts` | Public locate page; token in `X-Location-Share-Token`, `skipAuth` |
+| `GET /audit` | `audit.ts` | Newest-first audit trail at `/audit`; trustee and administrator only |
 
 Job statuses from the API: **New**, **Allocated**, **Collected**, **Delivered**, **Cancelled**. Relay jobs can have child legs.
 

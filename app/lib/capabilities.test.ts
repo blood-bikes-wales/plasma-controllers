@@ -9,6 +9,7 @@ import {
   canManageJobContents,
   canManagePostcodeAreas,
   canManageScheduledJobs,
+  canViewAudit,
   childNavForPath,
   hasPlasmaAccess,
   homePathForRole,
@@ -102,6 +103,17 @@ describe("canManageScheduledJobs", () => {
   });
 });
 
+describe("canViewAudit", () => {
+  it("allows admin and trustee only", () => {
+    expect(canViewAudit(Role.Admin)).toBe(true);
+    expect(canViewAudit(Role.Trustee)).toBe(true);
+    expect(canViewAudit(Role.Controller)).toBe(false);
+    expect(canViewAudit(Role.Rider)).toBe(false);
+    expect(canViewAudit(Role.Driver)).toBe(false);
+    expect(canViewAudit(null)).toBe(false);
+  });
+});
+
 describe("canManagePostcodeAreas", () => {
   it("allows admin and trustee only", () => {
     expect(canManagePostcodeAreas(Role.Admin)).toBe(true);
@@ -133,12 +145,16 @@ describe("navAreasForRole", () => {
       "Directory",
       "Bikes",
       "Operations",
+      "Audit log",
     ]);
     expect(navAreasForRole(Role.Trustee).map((area) => area.to)).toContain(
       "/bikes",
     );
     expect(navAreasForRole(Role.Trustee).map((area) => area.to)).toContain(
       "/operations",
+    );
+    expect(navAreasForRole(Role.Trustee).map((area) => area.to)).toContain(
+      "/audit",
     );
   });
 
@@ -222,6 +238,11 @@ describe("canAccessPath", () => {
       true,
     );
     expect(canAccessPath(Role.Admin, "/operations/scheduled-jobs")).toBe(true);
+    expect(canAccessPath(Role.Trustee, "/audit")).toBe(true);
+    expect(canAccessPath(Role.Admin, "/audit")).toBe(true);
+    expect(canAccessPath(Role.Controller, "/audit")).toBe(false);
+    expect(canAccessPath(Role.Rider, "/audit")).toBe(false);
+    expect(canAccessPath(Role.Driver, "/audit")).toBe(false);
     expect(canAccessPath(Role.Controller, "/dashboard")).toBe(true);
     expect(canAccessPath(Role.Controller, "/select-role")).toBe(true);
   });

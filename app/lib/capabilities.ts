@@ -35,11 +35,12 @@ const MANAGE_CANCELLATION_REASONS_ROLES: readonly Role[] = [
   Role.Trustee,
 ];
 const MANAGE_SCHEDULED_JOBS_ROLES: readonly Role[] = [Role.Admin, Role.Trustee];
+const VIEW_AUDIT_ROLES: readonly Role[] = [Role.Admin, Role.Trustee];
 
 /**
  * Primary nav areas and which roles may see them.
- * Current screens are Viewer+ (any Plasma role). Later areas such as audit
- * (trustee/admin) should be added here rather than hardcoded in the layout.
+ * Current screens are Viewer+ (any Plasma role). Trustee and admin areas,
+ * including the audit log, are listed here rather than hardcoded in the layout.
  */
 export const NAV_AREAS: readonly NavArea[] = [
   { to: "/jobs", label: "Jobs", roles: ALL_ROLES },
@@ -51,6 +52,7 @@ export const NAV_AREAS: readonly NavArea[] = [
     label: "Operations",
     roles: MANAGE_OPERATIONS_ROLES,
   },
+  { to: "/audit", label: "Audit log", roles: VIEW_AUDIT_ROLES },
 ];
 
 /** Secondary header links shown while browsing an Operations screen. */
@@ -115,6 +117,15 @@ export function canManageScheduledJobs(role: Role | null): boolean {
   }
 
   return MANAGE_SCHEDULED_JOBS_ROLES.includes(role);
+}
+
+/** Mirrors the API's `view-audit` capability (trustee, admin implied). */
+export function canViewAudit(role: Role | null): boolean {
+  if (!role) {
+    return false;
+  }
+
+  return VIEW_AUDIT_ROLES.includes(role);
 }
 
 export function canManageJobs(role: Role | null): boolean {

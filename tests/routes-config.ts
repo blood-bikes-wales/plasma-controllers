@@ -1,6 +1,7 @@
 import type { RouteObject } from "react-router";
 
 import Index from "~/routes/_index";
+import AuditPage from "~/routes/audit";
 import BikesPage from "~/routes/bikes";
 import BikesEditRoute from "~/routes/bikes.$bikeId";
 import BikesNewRoute from "~/routes/bikes-new";
@@ -75,6 +76,7 @@ export const appRoutes: RouteObject[] = [
           { path: "jobs/:jobId/edit", Component: JobsEditPage },
           { path: "jobs/:jobId", Component: JobsDetailPage },
           { path: "jobs", Component: JobsPage },
+          { path: "audit", Component: AuditPage },
         ],
       },
     ],
