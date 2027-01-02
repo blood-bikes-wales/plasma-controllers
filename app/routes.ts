@@ -37,6 +37,7 @@ export default [
       route("jobs/:jobId/edit", "routes/jobs.$jobId.edit.tsx"),
       route("jobs/:jobId", "routes/jobs.$jobId.tsx"),
       route("jobs", "routes/jobs.tsx"),
+      route("audit", "routes/audit.tsx"),
     ]),
   ]),
 ] satisfies RouteConfig;

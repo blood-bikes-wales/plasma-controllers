@@ -288,6 +288,35 @@ describe("routes", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("shows the audit log link for trustees", async () => {
+    vi.stubGlobal(
+      "fetch",
+      stubAuthenticatedFetch({ ...mockAuthUser, roles: [Role.Trustee] }),
+    );
+
+    renderWithRouter(appRoutes, "/jobs", {
+      authenticated: true,
+      user: { ...mockAuthUser, roles: [Role.Trustee] },
+    });
+
+    expect(
+      await screen.findByRole("link", { name: "Audit log" }),
+    ).toHaveAttribute("href", "/audit");
+  });
+
+  it("redirects controllers away from the audit log", async () => {
+    vi.stubGlobal("fetch", stubAuthenticatedFetch(mockAuthUser));
+
+    const { router } = renderWithRouter(appRoutes, "/audit", {
+      authenticated: true,
+      user: mockAuthUser,
+    });
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/jobs");
+    });
+  });
+
   it("redirects controllers away from operations", async () => {
     vi.stubGlobal("fetch", stubAuthenticatedFetch(mockAuthUser));
 
