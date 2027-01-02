@@ -30,8 +30,12 @@ export default [
           "cancellation-reasons",
           "routes/operations.cancellation-reasons.tsx",
         ),
-        route("scheduled-jobs", "routes/operations.scheduled-jobs.tsx"),
+        route(
+          "scheduled-jobs",
+          "routes/operations.scheduled-jobs-redirect.tsx",
+        ),
       ]),
+      route("schedule", "routes/schedule.tsx"),
       route("jobs/new/assign", "routes/jobs-new-assign.tsx"),
       route("jobs/new", "routes/jobs-new.tsx"),
       route("jobs/:jobId/edit", "routes/jobs.$jobId.edit.tsx"),

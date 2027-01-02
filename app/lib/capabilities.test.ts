@@ -145,6 +145,7 @@ describe("navAreasForRole", () => {
       "Directory",
       "Bikes",
       "Operations",
+      "Schedule",
       "Audit log",
     ]);
     expect(navAreasForRole(Role.Trustee).map((area) => area.to)).toContain(
@@ -152,6 +153,9 @@ describe("navAreasForRole", () => {
     );
     expect(navAreasForRole(Role.Trustee).map((area) => area.to)).toContain(
       "/operations",
+    );
+    expect(navAreasForRole(Role.Trustee).map((area) => area.to)).toContain(
+      "/schedule",
     );
     expect(navAreasForRole(Role.Trustee).map((area) => area.to)).toContain(
       "/audit",
@@ -178,8 +182,10 @@ describe("childNavForPath", () => {
       "/operations/job-contents",
       "/operations/blood-bike-groups",
       "/operations/cancellation-reasons",
-      "/operations/scheduled-jobs",
     ]);
+    expect(childNavForPath("/operations").map((item) => item.to)).not.toContain(
+      "/operations/scheduled-jobs",
+    );
     expect(childNavForPath("/operations/section-172")[0]?.label).toBe(
       "Postcode areas",
     );
@@ -188,6 +194,7 @@ describe("childNavForPath", () => {
   it("returns no child nav outside operations", () => {
     expect(childNavForPath("/jobs")).toEqual([]);
     expect(childNavForPath("/bikes")).toEqual([]);
+    expect(childNavForPath("/schedule")).toEqual([]);
   });
 });
 
@@ -231,13 +238,11 @@ describe("canAccessPath", () => {
     expect(canAccessPath(Role.Admin, "/operations/cancellation-reasons")).toBe(
       true,
     );
-    expect(canAccessPath(Role.Controller, "/operations/scheduled-jobs")).toBe(
-      false,
-    );
-    expect(canAccessPath(Role.Trustee, "/operations/scheduled-jobs")).toBe(
-      true,
-    );
-    expect(canAccessPath(Role.Admin, "/operations/scheduled-jobs")).toBe(true);
+    expect(canAccessPath(Role.Controller, "/schedule")).toBe(false);
+    expect(canAccessPath(Role.Trustee, "/schedule")).toBe(true);
+    expect(canAccessPath(Role.Admin, "/schedule")).toBe(true);
+    expect(canAccessPath(Role.Rider, "/schedule")).toBe(false);
+    expect(canAccessPath(Role.Driver, "/schedule")).toBe(false);
     expect(canAccessPath(Role.Trustee, "/audit")).toBe(true);
     expect(canAccessPath(Role.Admin, "/audit")).toBe(true);
     expect(canAccessPath(Role.Controller, "/audit")).toBe(false);

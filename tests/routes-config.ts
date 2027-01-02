@@ -22,8 +22,10 @@ import OperationsBloodBikeGroupsPage from "~/routes/operations.blood-bike-groups
 import OperationsCancellationReasonsPage from "~/routes/operations.cancellation-reasons";
 import OperationsJobContentsPage from "~/routes/operations.job-contents";
 import OperationsPostcodeAreasPage from "~/routes/operations.postcode-areas";
+import ScheduledJobsRedirect from "~/routes/operations.scheduled-jobs-redirect";
 import OperationsSection172Page from "~/routes/operations.section-172";
 import ProtectedLayout from "~/routes/protected-layout";
+import SchedulePage from "~/routes/schedule";
 import SelectRolePage from "~/routes/select-role";
 import ShiftsPage from "~/routes/shifts";
 
@@ -69,8 +71,13 @@ export const appRoutes: RouteObject[] = [
                 path: "cancellation-reasons",
                 Component: OperationsCancellationReasonsPage,
               },
+              {
+                path: "scheduled-jobs",
+                Component: ScheduledJobsRedirect,
+              },
             ],
           },
+          { path: "schedule", Component: SchedulePage },
           { path: "jobs/new/assign", Component: JobsNewAssignRoute },
           { path: "jobs/new", Component: JobsNewRoute },
           { path: "jobs/:jobId/edit", Component: JobsEditPage },

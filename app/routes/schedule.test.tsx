@@ -9,7 +9,7 @@ import { Role } from "~/lib/roles";
 import type { ScheduledJobSchedule } from "~/lib/scheduled-job-schedules";
 
 import { mockAuthUser } from "../../tests/auth-fixtures";
-import OperationsScheduledJobsPage, { meta } from "./operations.scheduled-jobs";
+import SchedulePage, { meta } from "./schedule";
 
 function sampleSchedule(
   overrides: Partial<ScheduledJobSchedule> = {},
@@ -143,15 +143,15 @@ function renderPage() {
   const router = createMemoryRouter(
     [
       {
-        path: "/operations/scheduled-jobs",
+        path: "/schedule",
         element: (
           <AuthProvider>
-            <OperationsScheduledJobsPage />
+            <SchedulePage />
           </AuthProvider>
         ),
       },
     ],
-    { initialEntries: ["/operations/scheduled-jobs"] },
+    { initialEntries: ["/schedule"] },
   );
 
   return render(<RouterProvider router={router} />);
@@ -163,10 +163,10 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("OperationsScheduledJobsPage", () => {
+describe("SchedulePage", () => {
   it("exports page meta", () => {
     expect(meta({} as Parameters<typeof meta>[0])).toEqual([
-      { title: "Scheduled runs — Plasma Controller" },
+      { title: "Schedule — Plasma Controller" },
     ]);
   });
 
@@ -179,7 +179,7 @@ describe("OperationsScheduledJobsPage", () => {
 
     expect(
       await screen.findByText(
-        "You do not have permission to manage scheduled runs.",
+        "You do not have permission to manage the schedule.",
       ),
     ).toBeInTheDocument();
     const urls = fetchStub.mock.calls.map(([input]) => String(input));

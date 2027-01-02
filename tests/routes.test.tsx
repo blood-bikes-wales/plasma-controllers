@@ -453,7 +453,65 @@ describe("routes", () => {
       screen.getByRole("link", { name: "Postcode areas" }),
     ).toBeInTheDocument();
     expect(
+      screen.queryByRole("link", { name: "Scheduled runs" }),
+    ).not.toBeInTheDocument();
+    expect(
       screen.getByRole("heading", { name: "Section 172" }),
     ).toBeInTheDocument();
+  });
+
+  it("shows Schedule in the primary nav for trustees", async () => {
+    vi.stubGlobal(
+      "fetch",
+      stubAuthenticatedFetch({ ...mockAuthUser, roles: [Role.Trustee] }),
+    );
+
+    renderWithRouter(appRoutes, "/jobs", {
+      authenticated: true,
+      user: { ...mockAuthUser, roles: [Role.Trustee] },
+    });
+
+    expect(
+      await screen.findByRole("link", { name: "Schedule" }),
+    ).toHaveAttribute("href", "/schedule");
+  });
+
+  it("redirects the old scheduled runs path to Schedule", async () => {
+    vi.stubGlobal(
+      "fetch",
+      stubAuthenticatedFetch({ ...mockAuthUser, roles: [Role.Trustee] }),
+    );
+
+    const { router } = renderWithRouter(
+      appRoutes,
+      "/operations/scheduled-jobs",
+      {
+        authenticated: true,
+        user: { ...mockAuthUser, roles: [Role.Trustee] },
+      },
+    );
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/schedule");
+    });
+    expect(
+      await screen.findByRole("heading", { name: "Schedule" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("navigation", { name: "Secondary" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("redirects controllers away from Schedule", async () => {
+    vi.stubGlobal("fetch", stubAuthenticatedFetch(mockAuthUser));
+
+    const { router } = renderWithRouter(appRoutes, "/schedule", {
+      authenticated: true,
+      user: mockAuthUser,
+    });
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/jobs");
+    });
   });
 });

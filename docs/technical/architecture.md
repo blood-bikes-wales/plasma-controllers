@@ -78,13 +78,15 @@ User settings from `/me` (job list prefs and `fontScale`) live on the API, not i
 | `/jobs/:jobId` | `jobs.$jobId.tsx` | Job detail, lifecycle actions, relay UI |
 | `/shifts` | `shifts.tsx` | Active shifts; logon/logoff (admin/controller) |
 | `/directory` | `directory.tsx` | Search volunteers and bikes |
+| `/schedule` | `schedule.tsx` | Recurring job templates for trustees and administrators |
+| `/operations/scheduled-jobs` | `operations.scheduled-jobs-redirect.tsx` | Redirects to `/schedule` |
 | `/audit` | `audit.tsx` | Read-only audit trail for trustees and administrators |
 
 `/login` and `/locate` are public. Every other route sits under `protected-layout.tsx`, which enforces authentication, Plasma role access, role selection, and per-path capability checks.
 
 ### Primary navigation
 
-`dashboard-layout.tsx` renders nav items from `navAreasForRole()` in `app/lib/capabilities.ts`. All Plasma roles (admin, controller, trustee, rider, driver) see **Jobs**, **Shifts**, and **Directory**. Administrators, controllers, and trustees also see **Bikes**. Administrators and trustees see **Operations** and **Audit log**.
+`dashboard-layout.tsx` renders nav items from `navAreasForRole()` in `app/lib/capabilities.ts`. All Plasma roles (admin, controller, trustee, rider, driver) see **Jobs**, **Shifts**, and **Directory**. Administrators, controllers, and trustees also see **Bikes**. Administrators and trustees see **Operations**, **Schedule**, and **Audit log**.
 
 Job creation and shift management are further restricted in the route components: only admin and controller roles can create jobs or log riders on/off shift.
 
