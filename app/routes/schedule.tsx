@@ -52,10 +52,10 @@ import {
 import { fetchServiceAreas, type ServiceAreaOption } from "~/lib/service-areas";
 import { formatUkPhoneInput, isUkPhoneNumber } from "~/lib/validation";
 
-import type { Route } from "./+types/operations.scheduled-jobs";
+import type { Route } from "./+types/schedule";
 
 export function meta(_args: Route.MetaArgs) {
-  return [{ title: "Scheduled runs — Plasma Controller" }];
+  return [{ title: "Schedule — Plasma Controller" }];
 }
 
 /** A fixed job while it is being edited in the form, before conversion to the API shape. */
@@ -1127,10 +1127,10 @@ export default function OperationsScheduledJobsPage() {
     return (
       <div className="space-y-4 px-5 py-6">
         <h1 className="text-2xl font-extrabold text-bb-gray-900 dark:text-bb-gray-100">
-          Operations
+          Schedule
         </h1>
         <p className="text-sm text-bb-gray-600 dark:text-bb-gray-300">
-          You do not have permission to manage scheduled runs.
+          You do not have permission to manage the schedule.
         </p>
       </div>
     );
@@ -1138,14 +1138,14 @@ export default function OperationsScheduledJobsPage() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="space-y-4 px-5 pb-5 pt-4">
+      <div className="space-y-4 px-5 pb-5 pt-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
               <CalendarClock className="size-6 text-bb-cta dark:text-primary" />
-              <h2 className="text-xl font-bold text-bb-gray-900 dark:text-bb-gray-100">
-                Scheduled runs
-              </h2>
+              <h1 className="text-2xl font-extrabold text-bb-gray-900 dark:text-bb-gray-100">
+                Schedule
+              </h1>
             </div>
             <p className="mt-1 text-sm text-bb-gray-500 dark:text-bb-gray-400">
               Recurring job templates. A controller instantiates each run onto

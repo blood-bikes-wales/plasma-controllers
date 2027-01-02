@@ -52,6 +52,7 @@ export const NAV_AREAS: readonly NavArea[] = [
     label: "Operations",
     roles: MANAGE_OPERATIONS_ROLES,
   },
+  { to: "/schedule", label: "Schedule", roles: MANAGE_SCHEDULED_JOBS_ROLES },
   { to: "/audit", label: "Audit log", roles: VIEW_AUDIT_ROLES },
 ];
 
@@ -62,7 +63,6 @@ export const OPERATIONS_CHILD_NAV: readonly ChildNavItem[] = [
   { to: "/operations/job-contents", label: "Job contents" },
   { to: "/operations/blood-bike-groups", label: "Blood bike groups" },
   { to: "/operations/cancellation-reasons", label: "Cancellation reasons" },
-  { to: "/operations/scheduled-jobs", label: "Scheduled runs" },
 ];
 
 const CREATE_JOB_ROLES: readonly Role[] = [Role.Admin, Role.Controller];
